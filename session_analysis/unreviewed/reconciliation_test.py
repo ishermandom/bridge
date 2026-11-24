@@ -526,6 +526,29 @@ def test_a_lone_hyphenated_surname_merges_with_the_pair_naming_it() -> None:
   assert read.value[1].issues == ()
 
 
+def test_a_surname_printed_without_its_apostrophe_merges() -> None:
+  # A club PBN drops the apostrophe the other sources keep.
+  travellers = [
+    _make_traveller(
+      TravellerSource.CLUB_PBN,
+      path='club/game.pbn',
+      boards=[_our_board(opponent_names=('Player', 'OLast'))],
+    ),
+    _make_traveller(
+      TravellerSource.ACBL_CLUB,
+      path='acbl/1.html',
+      boards=[_our_board(opponent_names=('Other Player', "Their O'Last"))],
+    ),
+  ]
+
+  read = build_enrichments(travellers, our_name=OUR_NAME)
+
+  opponents = read.value[1].opponents
+  assert opponents
+  assert opponents.names == ('Other Player', "Their O'Last")
+  assert read.value[1].issues == ()
+
+
 def test_split_names_spelling_other_surnames_disagree() -> None:
   # Regrouping takes only an exact spelling of the pair's surnames; sharing
   # pieces of them is not enough.

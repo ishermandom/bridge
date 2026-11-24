@@ -124,8 +124,12 @@ _LIKELY_ROW_SWAP = issue_reporting.Failure(
 
 
 def _normalized(name: str) -> str:
-  """A name reduced to what two spellings of it should share."""
-  return ' '.join(name.split()).casefold()
+  """A name reduced to what two spellings of it should share.
+
+  Spacing and case fall away, and so do apostrophes: a club PBN prints `O'Last`
+  as `OLast`, where every other source keeps the apostrophe.
+  """
+  return ' '.join(name.replace("'", '').split()).casefold()
 
 
 def _name_forms(configured_name: str) -> frozenset[str]:
