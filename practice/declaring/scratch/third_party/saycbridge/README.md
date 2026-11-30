@@ -81,3 +81,7 @@ EPBot double dummy, and is how each change was judged.
 - **`kbb/rules/competitive.py`**: balancing overcalls reach 16 points, and a
   balancing 1NT shows 12-16, where upstream stopped at 13 and 14 and left
   stronger hands no way to act in the pass-out seat.
+- **`kbb/rules/base.py`**: no 5NT "to play". Partner never had a rule to answer
+  it, so the auction ended there, in about one deal in 70. Two of the SAYC
+  suite's slam positions, which expect 5NT in answer to a quantitative 4NT, now
+  fail.

@@ -292,8 +292,9 @@ class NotrumpToPlay(Rule):
         # FIXME: When is this?  Should this only be a non-jump rule?  Seems jumping to 4N never makes sense.
         '4N': [CombinedPointRangeOverPartnerMinimum(25, 29), StoppersInUnbidSuits()],
 
-        # If you've got 30 points between you, you have all the suits stopped, even if the bidding doesn't show it.
-        '5N': [CombinedPointRangeOverPartnerMinimum(30, 32)],
+        # Declarer trainer change: no 5N to play. Upstream bid it with 30-32
+        # combined points, and partner, with no rule to answer it, passed, so
+        # about one auction in 70 ended in 5N.
     }
 
 
