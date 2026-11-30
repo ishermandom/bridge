@@ -297,6 +297,15 @@ class NotrumpToPlay(Rule):
         # about one auction in 70 ended in 5N.
     }
 
+    def consume_call(self, knowledge, call):
+        # Declarer trainer change: 4N to play only once the auction is past 3N,
+        # as the comment above intends. Upstream also raised partner's 3N to
+        # 4N, which partner passed.
+        last_contract = knowledge.last_contract()
+        if call.name == '4N' and last_contract and last_contract.name == '3N':
+            return False
+        return Rule.consume_call(self, knowledge, call)
+
 
 class NotrumpGame(Rule):
     point_system = point_systems.NotrumpSupport

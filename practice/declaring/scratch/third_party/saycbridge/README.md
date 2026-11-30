@@ -85,4 +85,6 @@ EPBot double dummy, and is how each change was judged.
 - **`kbb/rules/base.py`**: no 5NT "to play". Partner never had a rule to answer
   it, so the auction ended there, in about one deal in 70. Two of the SAYC
   suite's slam positions, which expect 5NT in answer to a quantitative 4NT, now
-  fail.
+  fail. 4NT "to play" comes only once the auction is past 3NT, as upstream's
+  comment intends; upstream also raised partner's 3NT to 4NT, which partner
+  passed.
