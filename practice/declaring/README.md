@@ -16,6 +16,11 @@ the hand to play from glows. Point at a call in the auction to see what the
 bidder meant by it, and glance at the table's top-left corner for the last
 trick. The cards of the last trick play themselves.
 
+Every deal has an id, shown under the contract and kept in the page's address as
+`?deal=…`. Opening the same address replays the same deal, and the robots answer
+the same plays the same way, so a deal can be bookmarked, shared with a friend,
+or tried again after a mistake. **Copy link** puts the address on the clipboard.
+
 - **Undo** takes back your last card.
 - **Claim** takes all the remaining tricks, or the number you choose, and is
   accepted when you could take them against any defense.

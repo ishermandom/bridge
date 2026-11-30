@@ -47,3 +47,8 @@ same anchors.
 - **A plain review after each hand** {#review} (owner): all four hands, the
   double-dummy table, and every card that cost its side a trick. Undo and claims
   are available during play, with claims checked against double-dummy defense.
+- **Every deal has an id that seeds everything** {#deal-ids} (owner): the id in
+  the URL fixes the hands, dealer, and vulnerability, and with the cards played
+  so far it fixes each robot decision, so a link replays the same deal against
+  the same defense. A later change to the bidder or robots can change the
+  auction or the defense for an old link; the hands stay the same.

@@ -645,3 +645,30 @@ button.primary {
 .credits a {
   color: inherit;
 }
+
+/* ---- The deal's id ---- */
+
+.deal-id {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.deal-id code {
+  font-size: 13px;
+  color: var(--text);
+}
+
+button.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+button.link-button:hover {
+  text-decoration: underline;
+}

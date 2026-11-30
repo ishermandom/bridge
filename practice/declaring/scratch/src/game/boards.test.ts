@@ -17,6 +17,7 @@ const MARKED_DEAL: Deal = [
 
 function makeBoard(declarer: Seat, vulnerability: Vulnerability): Board {
   return {
+    id: "test",
     deal: MARKED_DEAL,
     dealer: Seat.North,
     vulnerability,

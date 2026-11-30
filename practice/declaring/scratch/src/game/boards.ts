@@ -13,8 +13,11 @@ import {
   finalContract,
 } from "../model/auction";
 import { Deal, SEATS, Seat, randomDeal } from "../model/cards";
+import { derivedDealId, seededRandom } from "./seeds";
 
 export interface Board {
+  /** The id this board was dealt from; see seeds.ts. */
+  readonly id: string;
   /** Rotated so that `contract.declarer` is South. */
   readonly deal: Deal;
   readonly dealer: Seat;
@@ -35,21 +38,35 @@ const VULNERABILITIES = [
 /** Deals tried before giving up; passed-out deals are dealt again. */
 const MAXIMUM_DEALS = 30;
 
-/** A new board with a contract, ready for the player to declare. */
-export async function dealBoard(
-  bidder: Bidder,
-  random: () => number,
-): Promise<Board> {
+/** The hands, dealer, and vulnerability that a deal id names. */
+export function dealFor(id: string): {
+  readonly deal: Deal;
+  readonly dealer: Seat;
+  readonly vulnerability: Vulnerability;
+} {
+  const random = seededRandom(`${id}/deal`);
+  const deal = randomDeal(random);
+  const dealer = SEATS[Math.floor(random() * 4)];
+  const vulnerability = VULNERABILITIES[Math.floor(random() * 4)];
+  return { deal, dealer, vulnerability };
+}
+
+/**
+ * The board for deal id `id`, ready for the player to declare. A passed-out
+ * deal moves on to the next derived id, and the board carries the id it was
+ * actually dealt from, so the same `id` always ends on the same board.
+ */
+export async function dealBoard(bidder: Bidder, id: string): Promise<Board> {
   for (let attempt = 0; attempt < MAXIMUM_DEALS; attempt++) {
-    const deal = randomDeal(random);
-    const dealer = SEATS[Math.floor(random() * 4)];
-    const vulnerability = VULNERABILITIES[Math.floor(random() * 4)];
+    const boardId = attempt === 0 ? id : derivedDealId(id, attempt);
+    const { deal, dealer, vulnerability } = dealFor(boardId);
     const { calls, knowledge } = await bidder.bid(deal, dealer, vulnerability);
     const contract = finalContract(calls);
     if (contract === undefined) {
       continue;
     }
     return rotatedToSouth({
+      id: boardId,
       deal,
       dealer,
       vulnerability,
@@ -58,7 +75,9 @@ export async function dealBoard(
       knowledge,
     });
   }
-  throw new Error(`All of ${MAXIMUM_DEALS} deals in a row were passed out`);
+  throw new Error(
+    `All of ${MAXIMUM_DEALS} deals from id ${id} were passed out`,
+  );
 }
 
 /** The same board with every seat turned so the declarer is South. */
@@ -76,6 +95,7 @@ export function rotatedToSouth(board: Board): Board {
         : board.vulnerability;
 
   return {
+    id: board.id,
     deal: SEATS.map((seat) => board.deal[fromTurned(seat)]),
     dealer: turned(board.dealer),
     vulnerability,

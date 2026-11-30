@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bidder } from "../bidder/bidder";
 import { HandReview, declarerMaximum, reviewHand } from "../game/analysis";
 import { Board, dealBoard } from "../game/boards";
+import { defenseSeed, newDealId, seededRandom } from "../game/seeds";
 import { Vulnerability, formatContract, isVulnerable } from "../model/auction";
 import { Card, SEAT_NAMES, Seat, isNorthSouth } from "../model/cards";
 import {
@@ -29,6 +30,7 @@ import { chooseDefenderCard } from "../robots/defender";
 import { SolverPool } from "../solver/solverPool";
 import { AuctionView } from "./AuctionView";
 import { Credits } from "./Credits";
+import { dealIdFromUrl, dealLink, showDealInUrl } from "./dealLinks";
 import { ReviewPanel } from "./ReviewPanel";
 import { TableView } from "./TableView";
 
@@ -94,36 +96,74 @@ export default function App() {
   const [claimMessage, setClaimMessage] = useState<string>();
   const [thinkingSeat, setThinkingSeat] = useState<Seat>();
   const nextBoard = useRef<Promise<Board> | undefined>(undefined);
+  const shownBoardId = useRef<string | undefined>(undefined);
   const hasStarted = useRef(false);
 
   const prepareNextBoard = useCallback(() => {
-    const promise = dealBoard(bidder, Math.random);
+    const promise = dealBoard(bidder, newDealId());
     // Errors surface when the board is shown, not while it waits unused.
     promise.catch(() => undefined);
     nextBoard.current = promise;
   }, [bidder]);
 
-  const showNextBoard = useCallback(async () => {
-    setGame(undefined);
-    setReview(undefined);
-    setClaimMessage(undefined);
-    const promise = nextBoard.current ?? dealBoard(bidder, Math.random);
-    nextBoard.current = undefined;
-    try {
-      const board = await promise;
-      setGame(newGame(board));
-      prepareNextBoard();
-    } catch (failure) {
-      setError(`Couldn't deal a board: ${String(failure)}`);
-    }
-  }, [bidder, prepareNextBoard]);
+  /**
+   * Shows the board deal id `id` names, or the prepared next board when `id`
+   * is undefined, and records it in the URL's history as `entry` says.
+   */
+  const showBoard = useCallback(
+    async (id: string | undefined, entry: "push" | "replace" | "none") => {
+      setGame(undefined);
+      setReview(undefined);
+      setClaimMessage(undefined);
+      let promise: Promise<Board>;
+      if (id !== undefined) {
+        promise = dealBoard(bidder, id);
+      } else {
+        promise = nextBoard.current ?? dealBoard(bidder, newDealId());
+        nextBoard.current = undefined;
+      }
+      try {
+        const board = await promise;
+        shownBoardId.current = board.id;
+        setGame(newGame(board));
+        if (entry !== "none") {
+          showDealInUrl(board.id, entry);
+        }
+        if (nextBoard.current === undefined) {
+          prepareNextBoard();
+        }
+      } catch (failure) {
+        setError(`Couldn't deal a board: ${String(failure)}`);
+      }
+    },
+    [bidder, prepareNextBoard],
+  );
 
+  const showNextBoard = useCallback(
+    () => showBoard(undefined, "push"),
+    [showBoard],
+  );
+
+  // Start on the deal the URL names, if any; the URL then shows the board's
+  // own id, which differs only when the named deal was passed out.
   useEffect(() => {
     if (!hasStarted.current) {
       hasStarted.current = true;
-      void showNextBoard();
+      void showBoard(dealIdFromUrl(), "replace");
     }
-  }, [showNextBoard]);
+  }, [showBoard]);
+
+  // The browser's back and forward buttons move between deals.
+  useEffect(() => {
+    const onHistoryMove = () => {
+      const id = dealIdFromUrl();
+      if (id !== undefined && id !== shownBoardId.current) {
+        void showBoard(id, "none");
+      }
+    };
+    window.addEventListener("popstate", onHistoryMove);
+    return () => window.removeEventListener("popstate", onHistoryMove);
+  }, [showBoard]);
 
   // The robots' turns: choose a card, wait out the minimum delay, play it —
   // unless the game moved on meanwhile (an undo, say).
@@ -150,7 +190,7 @@ export default function App() {
         play,
         game.board.knowledge,
         pool,
-        Math.random,
+        seededRandom(defenseSeed(game.board.id, play)),
       );
       const remaining = delay - (performance.now() - startedAt);
       if (remaining > 0) {
@@ -412,7 +452,36 @@ function ContractSummary({ game }: { readonly game: Game }) {
         You {declarerTricks(play)} · Defense {defenderTricks(play)} · Need{" "}
         {needed}
       </div>
+      <DealIdLine id={board.id} />
     </section>
+  );
+}
+
+/** The deal's id, with a button that copies a link to the deal. */
+function DealIdLine({ id }: { readonly id: string }) {
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
+    "idle",
+  );
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(dealLink(id));
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+    setTimeout(() => setCopyState("idle"), 1500);
+  };
+  return (
+    <div className="deal-id muted">
+      Deal <code>{id}</code>
+      <button className="link-button" onClick={() => void copyLink()}>
+        {copyState === "copied"
+          ? "Link copied"
+          : copyState === "failed"
+            ? "Couldn't copy"
+            : "Copy link"}
+      </button>
+    </div>
   );
 }
 

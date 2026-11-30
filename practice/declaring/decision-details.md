@@ -239,3 +239,35 @@ seat, found one real bug and several rough edges. What came of it:
   themselves.
 - **Waiting**: the first deal's few seconds show an empty table with a status
   line rather than a bare page.
+
+## Deal ids {#deal-ids}
+
+A deal id is eight characters from Crockford's base-32 alphabet (digits and
+lowercase letters without i, l, o, or u), about a trillion possibilities, drawn
+from the browser's cryptographic random source. Any short URL-safe string works
+as an id too, so a typed `friday-1` names a deal like any other.
+
+Everything random derives from the id through a seeded generator (the cyrb128
+hash feeding sfc32, both public domain), each use under its own seed so the uses
+never disturb one another:
+
+- `<id>/deal`: the shuffle, then the dealer, then the vulnerability.
+- `<id>/defense/<cards played so far>`: one robot decision. Keying on the play
+  rather than drawing from one long stream makes an answer depend only on the
+  position, so undoing and replaying a card meets the same defense.
+- `<id>/redeal/<n>`: the id to try next when a deal is passed out. The board
+  actually played carries its own id, which is what the URL shows, so a link
+  never depends on the bidder passing out the deals before it.
+
+Nothing else is random. The bidder is deterministic given the hands, the
+solver's answers are exact, and the worker pool returns results in request
+order, so the number of workers and the machine's speed don't matter. Two visits
+to the same link were checked to produce identical auctions, all 52 cards, and
+results.
+
+What a link fixes depends on what changes. The hands, dealer, and vulnerability
+depend only on the dealing code, which has no reason to change. The auction
+depends on the bidder and the defense on the robots, so improving either can
+change what an old link plays. Versioning the ids would freeze old links at the
+cost of keeping old code paths; for a practice tool, a deal that plays slightly
+differently after an improvement seemed the better trade.
