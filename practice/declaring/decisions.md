@@ -22,9 +22,9 @@ same anchors.
   change is judged by that number.
 - **A captain bids the games the rules miss** {#captain} (Claude): when the
   bidder would pass below game, a small placement layer adds partner's shown
-  strength to its own and bids game if the total warrants it. It closed about
-  40% of the gap to EPBot; slams, invitations, and competitive judgment remain
-  the bidder's weak spots.
+  strength to its own and bids game if the total warrants it. With a fix that
+  stops 5NT contracts, it closed about half the gap to EPBot; slams remain the
+  bidder's weak spot. Invitations were tried and lost IMPs.
 - **Robots defend by sampling layouts and solving them** {#defense} (Claude):
   each defender imagines 40 layouts consistent with what it can see and what the
   auction showed, solves each double dummy, and plays the best card on average.

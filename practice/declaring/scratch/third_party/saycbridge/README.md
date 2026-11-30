@@ -74,7 +74,8 @@ EPBot double dummy, and is how each change was judged.
 - **`placement.py`** (ours): a captain who bids game where the KBB would pass,
   when the partnership owns the auction and its combined values warrant it.
   `browser_entry.py` consults it at default passes and at the "game is remote"
-  passes, and marks its calls with `fallback: "placement"`.
+  passes, and marks its calls with `fallback: "placement"`. Over the captain's
+  suit game, partner passes without consulting the KBB (`"partner_placed"`).
 - **`kbb/bidder.py`**: only high-card points past the top of a hand's shown
   range disqualify it. Upstream also counted distribution points against that
   top, so a hand too strong for its own opening bid found no rule and passed.

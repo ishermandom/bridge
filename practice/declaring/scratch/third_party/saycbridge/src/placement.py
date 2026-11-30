@@ -3,20 +3,24 @@
 
 """A captain who bids a game the KBB's rules would pass below.
 
-The KBB describes hands well in the first rounds, but in later rounds it often
-finds no rule for a hand with game values and passes by default, or passes by a
-rule that counted partner at his minimum. This layer steps in at such a pass, in
-the spirit of the textbook captain: knowing roughly what partner holds, it
-decides whether the partnership belongs in game and in which strain.
+The KBB describes hands well in the first rounds, but later, and opposite a
+preempt or after a takeout double, it often finds no rule for a hand with game
+values and passes by default, or passes by a rule that counted partner at his
+minimum. This layer steps in at such a pass, in the spirit of the textbook
+captain: knowing roughly what partner holds, it decides whether the partnership
+belongs in game and in which strain. It needs only a bid from partner; its own
+seat may not have bid yet.
 
 - **Partner's strength**: the KBB's record of what partner's calls showed. A
   limited range counts at its middle; an unlimited one (a forcing bid, "6+") at
   two points above its minimum.
-- **Game**: four of a major with an eight-card fit at 25 points, counting
-  support points with a fit; 3NT at 25 high-card points with every suit the
-  opponents bid stopped; five of a minor at 29.
+- **Game**: four of a major with an eight-card fit, or with a long, strong major
+  of its own, at 25 points, counting support points with a fit; 3NT at 24
+  high-card points, less one for a flat hand, with every suit the opponents bid
+  stopped; five of a minor at 29.
 - **Out of scope**: slams, invitations, and auctions the opponents own. The
   captain only ever raises the partnership to game, and only from a pass.
+  Invitations were tried and lost IMPs; see `decision-details.md #captain`.
 
 Our glue, not upstream code: it lives beside `browser_entry.py` because it works
 on the KBB's own objects.
@@ -83,6 +87,16 @@ def _fit_suits(hand: Hand, knowledge: Knowledge) -> list[int]:
     ]
 
 
+def _is_self_sufficient(hand: Hand, suit: int) -> bool:
+    """Whether the suit makes good trumps opposite a small doubleton.
+
+    Seven cards, or six headed by two of the top three honors.
+    """
+    length = hand.length_of_suit(suit)
+    top_honors = sum(rank in "AKQ" for rank in hand.cards_by_suit[suit])
+    return length >= 7 or (length == 6 and top_honors >= 2)
+
+
 def _suit_points(hand: Hand, knowledge: Knowledge, trump: int) -> int:
     """The hand's worth for play in `trump`: support points when shorter."""
     if hand.length_of_suit(trump) < knowledge.partner.min_length(trump):
@@ -104,7 +118,9 @@ def _game_call(hand: Hand, knowledge: Knowledge) -> Call | None:
     partner_points = _partner_estimate(knowledge)
     fits = _fit_suits(hand, knowledge)
 
-    major_fits = [suit for suit in fits if suit in MAJORS]
+    major_fits = [suit for suit in fits if suit in MAJORS] or [
+        suit for suit in MAJORS if _is_self_sufficient(hand, suit)
+    ]
     if major_fits:
         trump = max(
             major_fits,
@@ -139,8 +155,8 @@ def _is_game_or_higher(call: Call) -> bool:
 def captain_call(hand: Hand, history: CallHistory) -> Call | None:
     """A game bid to make in place of a pass, or None to let the pass stand.
 
-    Steps in only when the partnership owns the auction below game and both
-    partners have bid; see the module docstring for how it judges.
+    Steps in only when the partnership owns the auction below game and partner
+    has bid; see the module docstring for how it judges.
     """
     owner = _contract_owner(history)
     me = history.position_to_call()
@@ -153,13 +169,11 @@ def captain_call(hand: Hand, history: CallHistory) -> Call | None:
     knowledge, _ = BidInterpreter().knowledge_from_history(history)
     if knowledge is None:
         return None
-    for position_knowledge in (knowledge.me, knowledge.partner):
-        last_call = position_knowledge.last_call
-        if last_call is None:
-            return None
-    if not any(call.is_contract() for call in history.calls_by(me.partner)):
+    # The captain needs a bid from partner to judge by; its own seat may not
+    # have bid yet, as when answering a preempt or advancing a double.
+    if knowledge.partner.last_call is None:
         return None
-    if not any(call.is_contract() for call in history.calls_by(me)):
+    if not any(call.is_contract() for call in history.calls_by(me.partner)):
         return None
 
     game = _game_call(hand, knowledge)

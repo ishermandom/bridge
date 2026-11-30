@@ -30,6 +30,7 @@ Example request and (abridged) reply:
 ```
 """
 
+import dataclasses
 import enum
 import json
 import traceback
@@ -40,7 +41,7 @@ from core.call import Call, Pass
 from core.callhistory import CallHistory, Vulnerability
 from core.hand import Hand
 from core.position import POSITIONS, Position
-from core.suit import CLUBS, DIAMONDS, HEARTS, SPADES, suit_char
+from core.suit import CLUBS, DIAMONDS, HEARTS, NOTRUMP, SPADES, suit_char
 from kbb.bidder import CallSelection, KnowledgeBasedBidder
 from kbb.interpreter import BidInterpreter
 from kbb.knowledge import PositionKnowledge
@@ -66,6 +67,8 @@ class Fallback(enum.Enum):
     # Not a pass: the captain in `placement.py` bid game where the KBB would
     # have passed.
     PLACEMENT = "placement"
+    # A pass of partner's captain's game, made without consulting the KBB.
+    PARTNER_PLACED = "partner_placed"
 
 
 class CallRecord(TypedDict):
@@ -237,6 +240,8 @@ def _call_record(
     explanation = _explanation(selection) if has_rule else None
     if fallback == Fallback.PLACEMENT:
         explanation = PLACEMENT_EXPLANATION
+    elif fallback == Fallback.PARTNER_PLACED:
+        explanation = PARTNER_PLACED_EXPLANATION
     return {
         "seat": position.char,
         "call": call.name,
@@ -259,6 +264,7 @@ def _seat_knowledge(position_knowledge: PositionKnowledge) -> SeatKnowledge:
 
 
 PLACEMENT_EXPLANATION = "To play: game, on the partnership's combined values."
+PARTNER_PLACED_EXPLANATION = "Accepts partner's choice of game."
 
 
 def _captain_call_or_none(hand: Hand, history: CallHistory) -> Call | None:
@@ -271,6 +277,65 @@ def _captain_call_or_none(hand: Hand, history: CallHistory) -> Call | None:
         return captain_call(hand, history)
     except Exception:
         return None
+
+
+@dataclasses.dataclass(frozen=True)
+class _Choice:
+    """One seat's call and where it came from, as `CallRecord` reports it."""
+
+    call: Call
+    selection: CallSelection | None
+    fallback: Fallback | None
+    error: str | None
+
+
+def _choose_call(bidder: KnowledgeBasedBidder, hand: Hand, history: CallHistory) -> _Choice:
+    """The KBB's call for the hand, overruled by the captain where it may be."""
+    # The KBB is a large rule engine whose internal assertions can fire on
+    # unusual auctions; any failure becomes a recorded pass.
+    try:
+        selection = bidder.call_selection_for(hand, history)
+    except Exception:
+        return _Choice(Pass(), None, Fallback.ERROR, traceback.format_exc())
+
+    if selection.call is None:
+        fallback = Fallback.NO_RULE
+    else:
+        is_overrulable_pass = (
+            selection.call.is_pass() and selection.rule is not None and selection.rule.name in OVERRULABLE_PASS_RULES
+        )
+        if not is_overrulable_pass:
+            return _Choice(selection.call, selection, None, None)
+        fallback = None
+    game = _captain_call_or_none(hand, history)
+    if game is not None:
+        return _Choice(game, selection, Fallback.PLACEMENT, None)
+    return _Choice(Pass(), selection, fallback, None)
+
+
+def _partner_captain_call(calls: Sequence[CallRecord], history: CallHistory) -> Call | None:
+    """Partner's captain's call, when it was the last bid and the opponent passed."""
+    if len(calls) < 2:
+        return None
+    captain_record = calls[-2]
+    if captain_record["fallback"] != Fallback.PLACEMENT.value or not history.calls[-1].is_pass():
+        return None
+    return Call.from_string(captain_record["call"])
+
+
+def _choose_call_after_captain(
+    bidder: KnowledgeBasedBidder, hand: Hand, history: CallHistory, placed_call: Call
+) -> _Choice:
+    """The call over partner's captain's game.
+
+    A suit game is to play, but partner's rules may read it as something else,
+    a new suit opposite a preempt say, and bid on, so this seat passes. 3NT stays
+    open to correction: the KBB pulls it to four of a major when it knows of a
+    fit the captain didn't, which usually gains.
+    """
+    if placed_call.strain != NOTRUMP:
+        return _Choice(Pass(), None, Fallback.PARTNER_PLACED, None)
+    return _choose_call(bidder, hand, history)
 
 
 def bid_deal(request_json: str) -> str:
@@ -289,32 +354,14 @@ def bid_deal(request_json: str) -> str:
     calls: list[CallRecord] = []
     while not history.is_complete():
         position = history.position_to_call()
-        fallback = None
-        error = None
-        # The KBB is a large rule engine whose internal assertions can fire on
-        # unusual auctions; any failure becomes a recorded pass.
-        try:
-            selection = bidder.call_selection_for(hands[position.index], history)
-        except Exception:
-            selection = None
-            fallback = Fallback.ERROR
-            error = traceback.format_exc()
-        if fallback is None and selection.call is None:
-            fallback = Fallback.NO_RULE
-        call = Pass() if fallback else selection.call
-        is_overrulable_pass = fallback == Fallback.NO_RULE or (
-            fallback is None
-            and call.is_pass()
-            and selection.rule is not None
-            and selection.rule.name in OVERRULABLE_PASS_RULES
-        )
-        if is_overrulable_pass:
-            game = _captain_call_or_none(hands[position.index], history)
-            if game is not None:
-                call = game
-                fallback = Fallback.PLACEMENT
-        calls.append(_call_record(position, call, selection, fallback, error))
-        history.calls.append(call)
+        hand = hands[position.index]
+        placed_call = _partner_captain_call(calls, history)
+        if placed_call is None:
+            choice = _choose_call(bidder, hand, history)
+        else:
+            choice = _choose_call_after_captain(bidder, hand, history, placed_call)
+        calls.append(_call_record(position, choice.call, choice.selection, choice.fallback, choice.error))
+        history.calls.append(choice.call)
 
     # Should interpreting the finished auction fail, every seat is reported as
     # unconstrained, which keeps layout sampling sound at the cost of precision.

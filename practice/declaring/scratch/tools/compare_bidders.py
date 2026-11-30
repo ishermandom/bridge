@@ -54,6 +54,13 @@ VULNERABILITY_CYCLE = (
 )  # fmt: skip
 PASS = 'P'
 NON_BIDS = ('P', 'X', 'XX')
+# How `worst.txt` marks a call that didn't come from one of the bidder's rules:
+# a pass for want of a rule, the captain's game, and partner passing it.
+FALLBACK_MARKERS = {
+  'no_rule': '!',
+  'placement': '*',
+  'partner_placed': '=',
+}
 # The upper bounds of each IMP band: a difference up to 10 is 0 IMPs, and so on;
 # anything past the last bound is 24.
 IMP_BOUNDS = (
@@ -202,8 +209,7 @@ def site_auction(bid: Callable[[str], str], board: Board) -> SiteAuction:
       raise HarnessError(f'Malformed call {entry} on board {board.number}')
     calls.append(call)
     fallback = entry.get('fallback')
-    marker = {'no_rule': '!', 'placement': '*'}.get(str(fallback), '')
-    marked.append(call + marker)
+    marked.append(call + FALLBACK_MARKERS.get(str(fallback), ''))
     rules.append(str(entry.get('rule') or ''))
   return SiteAuction(tuple(calls), tuple(marked), tuple(rules))
 

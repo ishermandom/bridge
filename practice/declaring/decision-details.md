@@ -91,6 +91,15 @@ Double dummy is a fair stand-in at game level: across 80,000 tournament
 contracts, 3NT made 70% in real play against 66% double dummy, and four of a
 major 67% against 65% ([Pavlicek](https://www.rpbridge.net/8j45.htm)).
 
+Each change is judged on 1,000 deals at seed 2, the numbers recorded here, then
+confirmed on a fresh 1,000 at seed 3. Paired runs over the same deals show
+exactly which auctions a change moved. The harness's breakdown by reason sums
+IMPs lost without the ones gained, so a category can look large and still come
+out even: competitive auctions cost about 400 IMPs gross per 1,000 deals but
+break even with EPBot net. The bidder's own SAYC suite
+(`scripts/test-sayc -k -s` in the vendored directory) guards the rules against
+regressions.
+
 ## The captain {#captain}
 
 The ported bidder already has generic game rules, but two things kept them from
@@ -119,19 +128,44 @@ Two rule fixes went with it, both listed in the vendored README: a hand's
 distribution points no longer count against the top of its shown range, and
 balancing overcalls and 1NT reach 16 points.
 
+The captain first stepped in only once both partners had bid. It now needs only
+a bid from partner, so it also answers a preempt, raises after its own takeout
+double, and advances an overcall. It also counts a long, strong major of its own
+(seven cards, or six with two of the top three honors) as a trump suit. Over a
+suit game the captain bid, partner passes when the opponent does: partner's
+rules sometimes read such a game as a new suit and bid on, as with 3♣–4♠–5♣. The
+captain's 3NT stays open to correction, since partner's rules pull it to four of
+a major on a fit the captain couldn't see, and that gained.
+
+With the captain's games, a separate fix to the rules matters for how auctions
+look: the bidder no longer bids 5NT to play (see the vendored README). It did so
+with 30 to 32 combined points, and partner had no rule to answer, so about one
+auction in 70 ended in 5NT.
+
 Over 1,000 random deals (seed 2):
 
-| Bidder            | IMPs from par | Games bid | Games made |
-| ----------------- | ------------- | --------- | ---------- |
-| Ported, unchanged | 5.12          | 303       | 77%        |
-| With the captain  | 4.95          | 386       | 73%        |
-| EPBot, SAYC       | 4.68          | 443       | 67%        |
+| Bidder                        | IMPs from par | Games bid | Games made |
+| ----------------------------- | ------------- | --------- | ---------- |
+| Ported, unchanged             | 5.12          | 303       | 77%        |
+| With the first captain        | 4.95          | 386       | 73%        |
+| No 5NT, captain after partner | 4.88          | 403       | 75%        |
+| EPBot, SAYC                   | 4.68          | 443       | 67%        |
 
-What remains, by size: games stopped short of on judgment calls (combined values
-just under a threshold, or two-suiters with no way to show the second suit),
-missed slams, which are out of scope, and competitive auctions. Invitations are
-the obvious next step; the captain never invites, because partner's rules would
-not know how to answer one.
+On a fresh 1,000 deals (seed 3), the last two changes moved the bidder from 4.83
+to 4.73 IMPs from par, against EPBot's 4.33.
+
+**Invitations didn't pay.** The captain tried inviting with three of a major or
+2NT when the partnership looked one or two points short of game. Partner
+answered by the captain's own measure, accepting with two or more points beyond
+what the inviter had credited. Partner's rules couldn't answer: they read an
+invitation as counting the inviter's partner at a minimum, which overstates the
+inviter. Accepted invitations gained 16 IMPs over 8 deals, but declined ones
+lost 53 over 55, by leaving the partnership a level higher: 3♥ where 2♥ made, or
+2NT where a suit partscore made. Major-suit invitations alone came to −2.
+
+What remains, by size: missed slams, which are out of scope, then games stopped
+short of on judgment calls, and wrong strains. Excluding slams, the bidder is
+within about 0.1 IMPs a deal of EPBot.
 
 ## Robot defense {#defense}
 
