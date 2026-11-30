@@ -10,12 +10,15 @@
 // consulted beyond what the defender could see; this is what keeps the robots
 // from playing as if they could see through the backs of the cards.
 
-import { SeatKnowledge } from "../bidder/types";
+import { HonorRequirement, SeatKnowledge } from "../bidder/types";
 import {
+  ACE,
   Card,
   Deal,
   EMPTY_HAND,
   Hand,
+  Holding,
+  Rank,
   SEATS,
   SUITS,
   Seat,
@@ -25,6 +28,7 @@ import {
   highCardPoints,
   holds,
   partnerOf,
+  ranksOf,
   shuffle,
   suitLength,
   withCard,
@@ -86,16 +90,20 @@ export function defenderView(
 
 /** How strictly a sample must agree with what the auction showed. */
 enum Strictness {
-  /** The auction's points and suit lengths. */
+  /** Everything the auction showed. */
   Full,
-  /** The auction's suit lengths only. */
-  LengthsOnly,
+  /** The auction's suit lengths, honors, and balance, but not its points. */
+  ShapeOnly,
   /** Nothing from the auction. */
   PlayOnly,
 }
 
 /** Attempts per sample wanted before relaxing to the next strictness. */
 const ATTEMPTS_PER_SAMPLE = 400;
+
+const TEN: Rank = 10;
+const QUEEN: Rank = 12;
+const KING: Rank = 13;
 
 /**
  * Points beyond the auction's range still accepted. The bidder's ranges count
@@ -112,7 +120,7 @@ const HIGH_CARD_POINT_SLACK = 2;
  * picture holds wherever enough such layouts turn up quickly; when it can't
  * be met (the bidder may have misdescribed a hand, or play may have
  * contradicted it), the remaining samples relax first the point range and
- * then the suit lengths.
+ * then the rest: suit lengths, honors, and balance.
  */
 export function sampleLayouts(
   view: DefenderView,
@@ -123,7 +131,7 @@ export function sampleLayouts(
   const samples: Deal[] = [];
   for (const strictness of [
     Strictness.Full,
-    Strictness.LengthsOnly,
+    Strictness.ShapeOnly,
     Strictness.PlayOnly,
   ]) {
     const attemptBudget = (count - samples.length) * ATTEMPTS_PER_SAMPLE;
@@ -232,14 +240,28 @@ function agreesWithAuction(
   const original = SUITS.map(
     (suit) => remaining[suit] | view.played[seat][suit],
   ) as unknown as Hand;
-  const { highCardPoints: allowedPoints, lengths } = view.knowledge[seat];
+  const {
+    highCardPoints: allowedPoints,
+    lengths,
+    honors,
+    isBalanced,
+  } = view.knowledge[seat];
   for (const suit of SUITS) {
     const length = suitLength(original[suit]);
     if (length < lengths[suit][0] || length > lengths[suit][1]) {
       return false;
     }
+    if (!meetsHonorRequirement(original[suit], honors[suit])) {
+      return false;
+    }
   }
-  if (strictness === Strictness.LengthsOnly) {
+  const doubletonCount = SUITS.filter(
+    (suit) => suitLength(original[suit]) === 2,
+  ).length;
+  if (isBalanced && doubletonCount > 1) {
+    return false;
+  }
+  if (strictness === Strictness.ShapeOnly) {
     return true;
   }
 
@@ -248,4 +270,27 @@ function agreesWithAuction(
     points >= allowedPoints[0] - HIGH_CARD_POINT_SLACK &&
     points <= allowedPoints[1] + HIGH_CARD_POINT_SLACK
   );
+}
+
+/** Whether `holding` has the honors `requirement` asks for; see its enum. */
+function meetsHonorRequirement(
+  holding: Holding,
+  requirement: HonorRequirement,
+): boolean {
+  const ranks = ranksOf(holding);
+  const countFrom = (lowest: Rank) =>
+    ranks.filter((rank) => rank >= lowest).length;
+  switch (requirement) {
+    case HonorRequirement.None:
+      return true;
+    case HonorRequirement.ThirdRoundStopper:
+      return ranks.length >= 3
+        ? ranks[0] >= QUEEN
+        : ranks.includes(ACE) ||
+            (ranks.includes(KING) && ranks.includes(QUEEN));
+    case HonorRequirement.ThreeOfTopFive:
+      return countFrom(TEN) >= 3 || countFrom(QUEEN) >= 2;
+    case HonorRequirement.TwoOfTopThree:
+      return countFrom(QUEEN) >= 2;
+  }
 }

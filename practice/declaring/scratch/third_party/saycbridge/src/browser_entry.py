@@ -25,7 +25,9 @@ Example request and (abridged) reply:
             "explanation": "12–21 HCP · 3+♣",
             "fallback": null, "error": null}, ...],
  "knowledge": {"N": {"hcp": [12, 21],
-                     "lengths": {"S": [0, 4], "H": [0, 4], ...}}, ...},
+                     "lengths": {"S": [0, 4], "H": [0, 4], ...},
+                     "honors": {"S": null, "H": null, ...},
+                     "balanced": false}, ...},
  "knowledge_error": null}
 ```
 """
@@ -43,6 +45,7 @@ from core.hand import Hand
 from core.position import POSITIONS, Position
 from core.suit import CLUBS, DIAMONDS, HEARTS, NOTRUMP, SPADES, suit_char
 from kbb.bidder import CallSelection, KnowledgeBasedBidder
+from kbb.handconstraints import HonorConstraint
 from kbb.interpreter import BidInterpreter
 from kbb.knowledge import PositionKnowledge
 from placement import OVERRULABLE_PASS_RULES, captain_call
@@ -86,11 +89,20 @@ class CallRecord(TypedDict):
 
 
 class SeatKnowledge(TypedDict):
-    """One seat's publicly shown ranges, each an inclusive `[min, max]`."""
+    """What the auction publicly showed about one seat's hand.
+
+    Ranges are inclusive `[min, max]`; per-suit entries are keyed by suit
+    letter, spades first.
+    """
 
     hcp: list[int]
-    # Keyed by suit letter, spades first.
     lengths: dict[str, list[int]]
+    # The honors each suit must hold, as a `HONOR_REQUIREMENT_NAMES` value, or
+    # None when the auction showed none.
+    honors: dict[str, str | None]
+    # Whether the hand is balanced: at most one doubleton, on top of the 2-5
+    # cards per suit that `lengths` already shows.
+    balanced: bool
 
 
 def _hand_from_pbn(seat: str, pbn_hand: str) -> Hand:
@@ -252,14 +264,31 @@ def _call_record(
     }
 
 
+# The KBB's honor requirements, by the names the reply gives them. The KBB
+# checks each one when choosing a call; `kbb/bidder.py` `_honors_match_suit`
+# says exactly what each requires. Its weakest, a "fourth-round stopper", is
+# left out: any five-card suit meets it, and over 1,000 deals real hands broke
+# it about one time in nine.
+HONOR_REQUIREMENT_NAMES = {
+    HonorConstraint.THIRD_ROUND_STOPPER: "third_round_stopper",
+    HonorConstraint.THREE_OF_TOP_FIVE: "three_of_top_five",
+    HonorConstraint.TWO_OF_TOP_THREE: "two_of_top_three",
+}
+
+
 def _seat_knowledge(position_knowledge: PositionKnowledge) -> SeatKnowledge:
-    """Return one seat's publicly shown point range and suit-length ranges."""
+    """Return what the auction publicly showed about one seat's hand."""
     return {
         "hcp": list(position_knowledge.hcp_range_tuple()),
         "lengths": {
             suit_char(suit): [position_knowledge.min_length(suit), position_knowledge.max_length(suit)]
             for suit in PBN_SUIT_ORDER
         },
+        "honors": {
+            suit_char(suit): HONOR_REQUIREMENT_NAMES.get(position_knowledge.min_honors(suit))
+            for suit in PBN_SUIT_ORDER
+        },
+        "balanced": bool(position_knowledge.is_balanced()),
     }
 
 

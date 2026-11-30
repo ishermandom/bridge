@@ -65,12 +65,16 @@ Quality as ported, measured over 500 random deals double dummy (see
 - Slams are rare (7 in 500) but sound.
 - Balancing and competitive bidding are weak.
 
-What the auction showed about each hand (a point range and a length range per
-suit) comes from the bidder's own record of each call. These ranges are not hard
-bounds: about 11% of hands hold points outside their range, because each rule
-counts points its own way (length points, support points, or a notrump count).
-Nearly all misses are within two points, so the defenders' sampler accepts two
-points of slack.
+What the auction showed about each hand comes from the bidder's own record of
+each call: a point range, a length range and honor requirement per suit (two of
+the top three for a weak two, say), and whether the hand is balanced. The point
+ranges are not hard bounds: about 11% of hands hold points outside their range,
+because each rule counts points its own way (length points, support points, or a
+notrump count). Nearly all misses are within two points, so the defenders'
+sampler accepts two points of slack. Over 1,000 deals, length ranges failed for
+0.5% of suits, and honor requirements and balance never did. The bidder's
+weakest honor requirement, a "fourth-round stopper", failed one time in nine,
+and any five-card suit meets it, so it isn't passed on.
 
 ## EPBot as the yardstick {#bidder-yardstick}
 
@@ -173,11 +177,11 @@ Each robot decision:
 
 1. **Imagine layouts.** Deal the cards the defender can't see among the hands it
    can't see, consistent with its own cards, dummy's, the cards played, the
-   suits each player has shown out of, and the auction's point and length
-   ranges. A card only one hidden hand can hold goes there directly, so sampling
-   stays uniform and fast however many voids have shown up. If too few layouts
-   fit the auction's ranges, the remaining samples drop the point range, then
-   the length ranges. Voids proven in play always hold.
+   suits each player has shown out of, and what the auction showed (see
+   #bidder). A card only one hidden hand can hold goes there directly, so
+   sampling stays uniform and fast however many voids have shown up. If too few
+   layouts fit the auction, the remaining samples drop the point range, then the
+   rest of the auction's picture. Voids proven in play always hold.
 2. **Solve each** double dummy, getting the trick count for every legal card.
 3. **Play the best average.** Among equal cards, card by SAYC convention (see
    `scratch/src/robots/carding.ts` for which card when). A tie across suits goes

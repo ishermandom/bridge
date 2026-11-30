@@ -16,7 +16,7 @@ import {
   suitLetter,
 } from "../model/cards";
 import type { BidderWorkerRequest, BidderWorkerResponse } from "./bidderWorker";
-import { Range, SeatKnowledge } from "./types";
+import { HonorRequirement, Range, SeatKnowledge } from "./types";
 
 export interface BiddingResult {
   readonly calls: readonly AuctionCall[];
@@ -34,7 +34,12 @@ interface BidDealResponse {
   }[];
   knowledge: Record<
     string,
-    { hcp: [number, number]; lengths: Record<string, [number, number]> }
+    {
+      hcp: [number, number];
+      lengths: Record<string, [number, number]>;
+      honors: Record<string, string | null>;
+      balanced: boolean;
+    }
   >;
 }
 
@@ -125,7 +130,31 @@ function parseResponse(response: BidDealResponse): BiddingResult {
     const lengths: Range[] = SUITS.map(
       (suit) => seatKnowledge.lengths[suitLetter(suit)],
     );
-    return { highCardPoints: seatKnowledge.hcp, lengths };
+    const honors = SUITS.map((suit) =>
+      parseHonorRequirement(seatKnowledge.honors[suitLetter(suit)]),
+    );
+    return {
+      highCardPoints: seatKnowledge.hcp,
+      lengths,
+      honors,
+      isBalanced: seatKnowledge.balanced,
+    };
   });
   return { calls, knowledge };
+}
+
+/** The honor requirement the bidder names, where `null` means none. */
+function parseHonorRequirement(
+  name: string | null | undefined,
+): HonorRequirement {
+  if (name === null) {
+    return HonorRequirement.None;
+  }
+  const requirement = Object.values(HonorRequirement).find(
+    (value) => value === name && value !== HonorRequirement.None,
+  );
+  if (requirement === undefined) {
+    throw new Error(`Bidder named an unknown honor requirement: ${name}`);
+  }
+  return requirement;
 }

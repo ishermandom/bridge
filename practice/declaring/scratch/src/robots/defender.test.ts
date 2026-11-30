@@ -2,9 +2,17 @@
 // SPDX-License-Identifier: MIT
 
 import { beforeAll, describe, expect, it } from "vitest";
-import { NO_KNOWLEDGE } from "../bidder/types";
+import { HonorRequirement, NO_KNOWLEDGE, SeatKnowledge } from "../bidder/types";
 import { Doubling, Strain } from "../model/auction";
-import { Card, Deal, Hand, Seat, Suit } from "../model/cards";
+import {
+  Card,
+  Deal,
+  Hand,
+  Seat,
+  Suit,
+  ranksOf,
+  suitLength,
+} from "../model/cards";
 import { Play, remainingHands, withCardPlayed } from "../model/play";
 import { DoubleDummySolver } from "../solver/doubleDummy";
 import { Solver } from "../solver/types";
@@ -163,5 +171,67 @@ describe("sampleLayouts", () => {
 
     const southSpades = new Set(layouts.map((layout) => layout[Seat.South][0]));
     expect(southSpades.size).toBeGreaterThan(1);
+  });
+
+  it("gives a seat the honors its bidding promised", () => {
+    const southHasTopHearts: SeatKnowledge = {
+      ...NO_KNOWLEDGE,
+      honors: [
+        HonorRequirement.None,
+        HonorRequirement.TwoOfTopThree,
+        HonorRequirement.None,
+        HonorRequirement.None,
+      ],
+    };
+    const knowledge = [
+      NO_KNOWLEDGE,
+      NO_KNOWLEDGE,
+      southHasTopHearts,
+      NO_KNOWLEDGE,
+    ];
+
+    const layouts = sampleLayouts(
+      defenderView(makePlay(CLUB_RUN_DEAL), Seat.West, knowledge),
+      20,
+      seededRandom(6),
+    );
+
+    const aceKingQueen = hand(".AKQ..")[Suit.Hearts];
+    for (const layout of layouts) {
+      const southTopHearts = layout[Seat.South][Suit.Hearts] & aceKingQueen;
+      expect(ranksOf(southTopHearts).length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("gives a balanced seat at most one doubleton", () => {
+    const southIsBalanced: SeatKnowledge = {
+      ...NO_KNOWLEDGE,
+      lengths: [
+        [2, 5],
+        [2, 5],
+        [2, 5],
+        [2, 5],
+      ],
+      isBalanced: true,
+    };
+    const knowledge = [
+      NO_KNOWLEDGE,
+      NO_KNOWLEDGE,
+      southIsBalanced,
+      NO_KNOWLEDGE,
+    ];
+
+    const layouts = sampleLayouts(
+      defenderView(makePlay(CLUB_RUN_DEAL), Seat.West, knowledge),
+      20,
+      seededRandom(7),
+    );
+
+    for (const layout of layouts) {
+      const southLengths = layout[Seat.South].map(suitLength);
+      expect(
+        southLengths.filter((length) => length === 2).length,
+      ).toBeLessThanOrEqual(1);
+    }
   });
 });
