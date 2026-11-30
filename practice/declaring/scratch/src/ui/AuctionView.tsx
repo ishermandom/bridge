@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // The auction as a grid with a column per seat, West first as bridge sites
-// lay it out. Pointing at a call shows what the bidder meant by it, on a line
-// under the grid.
+// lay it out. Pointing at or tapping a call shows what the bidder meant by it,
+// on a line under the grid.
 
 import { useState } from "react";
 import { AuctionCall, formatCall } from "../model/auction";
@@ -48,6 +48,7 @@ export function AuctionView({ auction, dealer }: AuctionViewProps) {
                     entry !== undefined && entry === focused ? "focused" : "",
                   ].join(" ")}
                   onMouseEnter={() => setFocused(entry)}
+                  onClick={() => setFocused(entry)}
                 >
                   {entry ? <CallText entry={entry} /> : ""}
                 </td>
@@ -65,7 +66,9 @@ export function AuctionView({ auction, dealer }: AuctionViewProps) {
             {focused.explanation}
           </>
         ) : (
-          <span className="muted">Point at a call to see what it shows.</span>
+          <span className="muted">
+            Point at or tap a call to see what it shows.
+          </span>
         )}
       </p>
     </section>

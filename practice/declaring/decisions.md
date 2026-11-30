@@ -11,8 +11,10 @@ same anchors.
 - **Prototype bar** {#prototype-bar} (owner): the code lives under `scratch/`
   and lands without code review. Tests still cover the game rules, scoring, and
   the robots, where a silent bug would do the most harm.
-- **Large screens only** {#large-screens} (owner): the layout targets a laptop
-  or desktop; phones are out of scope.
+- **Large screens first** {#large-screens} (owner): the layout targets a laptop
+  or desktop. Below 760 px wide, a simpler layout serves a phone held upright,
+  for anyone taking the site for a spin; phones held sideways and tablets get
+  the laptop layout and scroll.
 - **Robots bid with SAYC Bridge's knowledge-based bidder** {#bidder} (owner): a
   2013 rule-based SAYC bidder in Python, ported to Python 3 and run under
   Pyodide. Scripted auctions were ruled out.

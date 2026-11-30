@@ -3,8 +3,10 @@
 
 // The after-hand review: the result, what best play would have made, the
 // double-dummy table, and a trick-by-trick record marking every card that cost
-// a trick.
+// a trick. Pointing at or tapping such a card names one that would have done
+// better, on a line under the record.
 
+import { useState } from "react";
 import { STRAIN_SYMBOLS, Strain } from "../model/auction";
 import {
   SEAT_NAMES,
@@ -34,6 +36,7 @@ const TABLE_SEATS = [Seat.North, Seat.South, Seat.East, Seat.West];
 const TRICK_COLUMNS = [Seat.West, Seat.North, Seat.East, Seat.South];
 
 export function ReviewPanel({ play, review }: ReviewPanelProps) {
+  const [focused, setFocused] = useState<PlayVerdict>();
   if (review === undefined) {
     return <p className="muted">Analyzing the hand double dummy…</p>;
   }
@@ -82,7 +85,10 @@ export function ReviewPanel({ play, review }: ReviewPanelProps) {
         </tbody>
       </table>
 
-      <table className="trick-record">
+      <table
+        className="trick-record"
+        onMouseLeave={() => setFocused(undefined)}
+      >
         <thead>
           <tr>
             <th>#</th>
@@ -103,16 +109,20 @@ export function ReviewPanel({ play, review }: ReviewPanelProps) {
                   return <td key={seat} />;
                 }
                 const verdict = review.verdicts[trickIndex * 4 + position];
+                const isCostly = verdict.cost > 0;
                 const classes = [
                   position === 0 ? "led" : "",
                   trick.winner === seat ? "won" : "",
-                  verdict.cost > 0 ? "costly" : "",
+                  isCostly ? "costly" : "",
+                  verdict === focused ? "focused" : "",
                 ].join(" ");
+                const focus = () => setFocused(isCostly ? verdict : undefined);
                 return (
                   <td
                     key={seat}
                     className={classes}
-                    title={costExplanation(verdict)}
+                    onMouseEnter={focus}
+                    onClick={focus}
                   >
                     <CardText card={verdict.card} />
                     {verdict.cost > 0 && (
@@ -125,9 +135,15 @@ export function ReviewPanel({ play, review }: ReviewPanelProps) {
           ))}
         </tbody>
       </table>
-      <p className="muted small">
-        Underlined: led. Bold: won the trick. Red: cost its side tricks against
-        best play; hover for a card that would have done better.
+      <p className="cost-meaning">
+        {focused === undefined ? (
+          <span className="muted">
+            Underlined: led. Bold: won the trick. Red: cost its side tricks
+            against best play; point at or tap one to see a better card.
+          </span>
+        ) : (
+          costExplanation(focused)
+        )}
       </p>
     </div>
   );
@@ -142,13 +158,15 @@ function sumCost(
     .reduce((total, verdict) => total + verdict.cost, 0);
 }
 
-function costExplanation(verdict: PlayVerdict): string | undefined {
-  if (verdict.cost === 0 || verdict.betterCard === undefined) {
-    return undefined;
+/** What a costly card cost, and a card that would have done better. */
+function costExplanation(verdict: PlayVerdict): string {
+  const played = SUIT_GLYPHS[verdict.card.suit] + rankLabel(verdict.card.rank);
+  const cost = `${SEAT_NAMES[verdict.seat]}'s ${played} cost ${plural(verdict.cost, "trick")}`;
+  if (verdict.betterCard === undefined) {
+    return `${cost}.`;
   }
   const better = verdict.betterCard;
-  const betterText = SUIT_GLYPHS[better.suit] + rankLabel(better.rank);
-  return `Cost ${plural(verdict.cost, "trick")}; ${betterText} was better.`;
+  return `${cost}; ${SUIT_GLYPHS[better.suit] + rankLabel(better.rank)} was better.`;
 }
 
 function strainClass(strain: Strain): string {
