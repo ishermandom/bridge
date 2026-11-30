@@ -1,5 +1,7 @@
 # Trickery: declarer practice
 
+Live at <https://ishermandom.github.io/bridge/trickery/>.
+
 Practice declarer play in the browser. Robots bid all four hands and turn the
 table so you declare from South; robot defenders then play against you, and
 after each hand a double-dummy review shows what best play would have made and
