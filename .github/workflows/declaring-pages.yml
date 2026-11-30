@@ -1,0 +1,71 @@
+# Copyright 2026 Ilya Sherman (ishermandom@)
+# SPDX-License-Identifier: MIT
+
+# Builds the declarer-practice site (practice/declaring) and publishes it to
+# GitHub Pages whenever it changes on main. Everything the site needs is built
+# here from source: the double-dummy solver with Emscripten, then the page with
+# Vite. The tests run first, so a broken build never replaces a working site.
+
+name: Deploy declarer practice
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "practice/declaring/**"
+      - ".github/workflows/declaring-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: practice/declaring/scratch
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: practice/declaring/scratch/package-lock.json
+
+      # The Emscripten release the site was last built and tested with.
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install 7.0.1
+          "$HOME/emsdk/emsdk" activate 7.0.1
+
+      - name: Build the double-dummy solver
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh"
+          dds/build.sh
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: practice/declaring/scratch/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
