@@ -1,4 +1,4 @@
-# Declarer practice: decision details
+# Trickery: decision details
 
 The longer reasoning, alternatives, and measurements behind `decisions.md`.
 Anchors match that file's, so `decisions.md #defense` and `#defense` here are
@@ -198,10 +198,18 @@ site was built and tested with.
 
 ## Hosting {#hosting}
 
-Any static host works. The site uses relative paths, so it runs from a GitHub
-Pages project URL (`https://<user>.github.io/bridge/`) as well as from a domain
-root. Render's static sites would work too, but their builds would need
-Emscripten installed there as well.
+Any static host works. The site uses relative paths, so it runs from any folder;
+it was checked from `/bridge/trickery/` on a plain static server. Render's
+static sites would work too, but their builds would need Emscripten installed
+there as well, and they can't sit under one shared address with sibling tools.
+
+The repository's Pages site is `https://<owner>.github.io/bridge/`, and it holds
+more than this app: an index page at the root (`github_pages/`) and each tool in
+a folder of its own, Trickery at `trickery/`. A Pages deploy replaces the whole
+site, so one workflow, `.github/workflows/pages.yml`, builds every tool and
+assembles them into a single bundle; its header says how to add a sibling. The
+app went into its folder before the first deploy, so no shared link ever pointed
+at the bare `bridge/`.
 
 ## Review and claims {#review}
 

@@ -1,4 +1,4 @@
-# Declarer practice: decisions
+# Trickery: decisions
 
 The main decisions behind the declarer-practice site, a sentence or three each.
 Each names who made it: the owner, or Claude where the owner left it open.
@@ -39,8 +39,11 @@ same anchors.
 - **The deploy builds everything from source** {#build-from-source} (Claude): no
   generated file is committed. The GitHub Actions workflow installs Emscripten,
   builds the solver, runs the tests, and then builds the site.
-- **Hosted on GitHub Pages** {#hosting} (Claude; the owner had no preference):
-  it needs no new account and deploys on every push to `main`.
+- **Hosted on GitHub Pages, at `bridge/trickery/`** {#hosting} (owner): it needs
+  no new account and deploys on every push to `main`. The repository's Pages
+  site keeps an index at `bridge/` so sibling tools can join it.
+- **Named Trickery** {#name} (owner): a bridge word inside an everyday one, in
+  the family of the owner's ruffdraft.
 - **The declarer always sits South** {#seating} (owner): the table turns so
   whoever won the auction sits in the player's seat. Passed-out deals are dealt
   again.

@@ -672,3 +672,10 @@ button.link-button {
 button.link-button:hover {
   text-decoration: underline;
 }
+
+h1 .tagline {
+  margin-left: 6px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--muted-text);
+}

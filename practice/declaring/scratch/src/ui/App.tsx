@@ -276,7 +276,7 @@ export default function App() {
   if (game === undefined) {
     return (
       <main className="page">
-        <h1>Declarer practice</h1>
+        <PageTitle />
         <div className="layout">
           <div className="table table-waiting">
             <p className="waiting-message">
@@ -359,7 +359,7 @@ export default function App() {
 
   return (
     <main className="page">
-      <h1>Declarer practice</h1>
+      <PageTitle />
       <div className="layout">
         <TableView
           hands={hands}
@@ -411,6 +411,15 @@ export default function App() {
       </div>
       <Credits />
     </main>
+  );
+}
+
+/** The app's name, Trickery, with a word on what it's for. */
+function PageTitle() {
+  return (
+    <h1>
+      Trickery <span className="tagline">declarer practice</span>
+    </h1>
   );
 }
 

@@ -1,4 +1,4 @@
-# Declarer practice
+# Trickery: declarer practice
 
 Practice declarer play in the browser. Robots bid all four hands and turn the
 table so you declare from South; robot defenders then play against you, and
@@ -44,8 +44,8 @@ npm run dev                         # a local server with live reload
 `node scripts/smoke.mjs http://localhost:4173/ 2 out.png` plays two hands in a
 headless browser and reports robot timings and any page errors.
 
-Pushing to `main` deploys to GitHub Pages through
-`.github/workflows/declaring-pages.yml`.
+Pushing to `main` deploys the site to GitHub Pages at `bridge/trickery/`,
+through `.github/workflows/pages.yml`.
 
 ## Design
 

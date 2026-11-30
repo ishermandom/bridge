@@ -1,4 +1,4 @@
-# Declarer practice: tasks
+# Trickery: tasks
 
 Status key: `[ ]` not started · `[~]` in progress · `[x]` done · `[-]` dropped
 
@@ -7,12 +7,13 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` done · `[-]` droppe
 **Goal:** the site live on GitHub Pages for the owner's friend.
 
 - [ ] **Push the deploy workflow** {#push-workflow} — owner only: the sandbox's
-      GitHub token lacks the `workflow` scope, so it can't push the commit that
-      adds `.github/workflows/declaring-pages.yml`. Push `main` from a machine
-      whose credentials have that scope.
+      GitHub token lacks the `workflow` scope, so it can't push the commits that
+      add `.github/workflows/pages.yml`. Push `main` from a machine whose
+      credentials have that scope.
 - [ ] **Turn on GitHub Pages** {#enable-pages} — owner only: in the repository
       settings under Pages, set the source to "GitHub Actions". The workflow
-      deploys on each push to `main` that touches `practice/declaring/`.
+      deploys on each push to `main` that touches the site's sources, to
+      `bridge/` with Trickery at `bridge/trickery/`.
 - [ ] **Watch the first deploy** {#first-deploy} — the workflow has never run;
       check its first run and fix whatever the CI environment differs on.
       Depends on #push-workflow and #enable-pages.

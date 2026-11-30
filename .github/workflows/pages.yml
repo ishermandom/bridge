@@ -1,0 +1,96 @@
+# Copyright 2026 Ilya Sherman (ishermandom@)
+# SPDX-License-Identifier: MIT
+
+# Builds this repository's GitHub Pages site and publishes it whenever its
+# sources change on main. The site serves at
+# https://<owner>.github.io/<repository>/, laid out as:
+#
+# - `/`: an index of the tools, from `github_pages/`.
+# - `/trickery/`: Trickery, the declarer-practice app in `practice/declaring/`.
+#
+# Each deploy replaces the whole site, so every tool builds here and lands in
+# one bundle. To add a sibling, give it a build step, copy its output into its
+# own folder under `_site/`, add its sources to `paths`, and list it in
+# `github_pages/index.html`.
+
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "github_pages/**"
+      - "practice/declaring/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+# By default each job's token may only read the repository's code. The build
+# job runs third-party code (npm packages, Emscripten's installer), so only
+# the deploy job, which runs nothing but GitHub's deploy action, gets the
+# grants that publish a site; see its own `permissions`.
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push cancels an older deploy still running.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: practice/declaring/scratch/package-lock.json
+
+      # Trickery's double-dummy solver compiles to WebAssembly with Emscripten,
+      # pinned to the release the site was last built and tested with.
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install 7.0.1
+          "$HOME/emsdk/emsdk" activate 7.0.1
+
+      # The tests run before the build, so a broken build never replaces a
+      # working site.
+      - name: Build Trickery
+        working-directory: practice/declaring/scratch
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh"
+          dds/build.sh
+          npm ci
+          npm test
+          npm run build
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          cp -R github_pages/. _site/
+          cp -R practice/declaring/scratch/dist _site/trickery
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    # The minimum deploy-pages needs; a job's `permissions` replace the
+    # workflow's rather than adding to them.
+    # - pages: write: create a deployment of this repository's Pages site.
+    # - id-token: write: request a short-lived token that proves the deploy
+    #   comes from this workflow; it grants no write access to anything.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
