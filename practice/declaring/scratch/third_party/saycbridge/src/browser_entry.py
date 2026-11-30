@@ -22,7 +22,7 @@ Example request and (abridged) reply:
  "hands": {"N": "AKQ2.T98.765.432", "E": "...", "S": "...", "W": "..."}}
 
 {"calls": [{"seat": "N", "call": "1C", "rule": "MinorOpen",
-            "explanation": "Likely has no 5-card major. 12-21 hcp, 3+C (opening, opened)",
+            "explanation": "12–21 HCP · 3+♣",
             "fallback": null, "error": null}, ...],
  "knowledge": {"N": {"hcp": [12, 21],
                      "lengths": {"S": [0, 4], "H": [0, 4], ...}}, ...},
@@ -52,9 +52,6 @@ RANKS = "AKQJT98765432"
 
 # The request's vulnerability names, mapped to the KBB's.
 VULNERABILITY_NAMES = {"None": "None", "NS": "N-S", "EW": "E-W", "Both": "Both"}
-
-# The KBB's summary for a seat it knows nothing about.
-UNKNOWN_HAND_SUMMARY = "?"
 
 
 class Fallback(enum.Enum):
@@ -147,23 +144,85 @@ def _parse_request(request: object) -> tuple[CallHistory, Sequence[Hand]]:
     return history, hands
 
 
-def _explanation(selection: CallSelection) -> str | None:
-    """Describe what a chosen call shows, as plain text, or None.
+# Plain names for the KBB's conventional calls, keyed by semantic-bid class.
+CONVENTION_NAMES = {
+    "Stayman": "Stayman: asks for a four-card major",
+    "JacobyTransfer": "Transfer",
+    "Jacoby2N": "Jacoby 2NT: a game-forcing raise",
+    "Jordan": "Jordan 2NT: a limit raise or better",
+    "StrongTwoClubs": "Strong, artificial, and forcing",
+    "Blackwood": "Blackwood: asks for aces",
+    "Gerber": "Gerber: asks for aces",
+    "MichaelsCuebid": "Michaels: a two-suited hand",
+    "MichaelsMinorRequest": "Asks which minor",
+    "UnusualNotrump": "Unusual notrump: both lower suits",
+    "TwoSpadesPuppet": "Asks partner to bid 3\N{BLACK CLUB SUIT}",
+    "FourthSuitForcing": "Fourth suit forcing",
+    "TwoNotrumpFeatureRequest": "Asks for a feature",
+    "TakeoutDouble": "Takeout double",
+    "NegativeDouble": "Negative double",
+    "PenaltyDouble": "Penalty double",
+    "LeadDirectingDouble": "Lead-directing double",
+}
 
-    Joins the rule's own explanation, when it has one, with the KBB's summary of
-    everything the caller is now known to hold, which is what the original web
-    interface displayed. For example, a 1NT opening reads `15-17 hcp, 2-5C 2-5D
-    2-5H 2-5S (opening, opened, nt)`.
+SUIT_SYMBOLS = {
+    SPADES: "\N{BLACK SPADE SUIT}",
+    HEARTS: "\N{BLACK HEART SUIT}",
+    DIAMONDS: "\N{BLACK DIAMOND SUIT}",
+    CLUBS: "\N{BLACK CLUB SUIT}",
+}
+# The KBB's upper bound for a seat it has no point information about.
+MOST_POINTS = 37
+
+
+def _points_text(low: int, high: int) -> str | None:
+    """A point range for people: `12–14 HCP`, `6+ HCP`, `up to 16 HCP`."""
+    if low <= 0 and high >= MOST_POINTS:
+        return None
+    if high >= MOST_POINTS:
+        return f"{low}+ HCP"
+    if low <= 0:
+        return f"up to {high} HCP"
+    if low == high:
+        return f"{low} HCP"
+    return f"{low}\N{EN DASH}{high} HCP"
+
+
+def _length_text(suit: int, low: int, high: int) -> str | None:
+    """A suit-length range worth showing: `5+♥`, `4♠`, `≤1♣`; else None."""
+    symbol = SUIT_SYMBOLS[suit]
+    if low >= 3:
+        return f"{low}{symbol}" if low == high else f"{low}+{symbol}"
+    if high <= 1:
+        return f"\N{LESS-THAN OR EQUAL TO}{high}{symbol}"
+    return None
+
+
+def _explanation(selection: CallSelection) -> str | None:
+    """What a chosen call shows, in plain words for the auction display.
+
+    Names a conventional call, then summarizes everything the caller has shown
+    so far: points, the suits with length, and balanced shape. For example, a
+    1NT opening reads `15–17 HCP · balanced`, and Stayman reads `Stayman: asks
+    for a four-card major · 8+ HCP`. A pass that shows nothing has none.
     """
+    knowledge = selection.hand_knowledge
+    if knowledge is None:
+        return None
     parts: list[str] = []
-    rule_explanation = selection.rule.explanation_for_bid(selection.call)
-    if rule_explanation:
-        parts.append(rule_explanation)
-    if selection.hand_knowledge is not None:
-        summary = selection.hand_knowledge.pretty_one_line(include_last_call_name=False)
-        if summary != UNKNOWN_HAND_SUMMARY:
-            parts.append(summary)
-    return " ".join(parts) or None
+    convention = CONVENTION_NAMES.get(type(knowledge.last_call).__name__)
+    if convention:
+        parts.append(convention)
+    points = _points_text(*knowledge.hcp_range_tuple())
+    if points:
+        parts.append(points)
+    for suit in PBN_SUIT_ORDER:
+        length = _length_text(suit, knowledge.min_length(suit), knowledge.max_length(suit))
+        if length:
+            parts.append(length)
+    if knowledge.is_balanced():
+        parts.append("balanced")
+    return " \N{MIDDLE DOT} ".join(parts) or None
 
 
 def _call_record(
@@ -206,8 +265,7 @@ def _captain_call_or_none(hand: Hand, history: CallHistory) -> Call | None:
     """The captain's game bid in place of a pass, or None.
 
     Like the KBB itself, the captain reads the auction with the KBB's
-    interpreter, so an unusual auction can make it raise; the pass then
-    stands.
+    interpreter, so an unusual auction can make it raise; the pass then stands.
     """
     try:
         return captain_call(hand, history)

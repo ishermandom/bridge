@@ -11,10 +11,15 @@ background workers. The site is a set of static files.
 
 ## Playing
 
-Click a card to play it, from your hand or dummy's when it's that hand's turn.
-Hover a call in the auction to see what the bidder meant by it. **Undo** takes
-back your last card. **Claim** asks for a number of the remaining tricks and is
-accepted when you could take them against any defense.
+Click a card to play it, from your hand or dummy's when it's that hand's turn;
+the hand to play from glows. Point at a call in the auction to see what the
+bidder meant by it, and glance at the table's top-left corner for the last
+trick. The cards of the last trick play themselves.
+
+- **Undo** takes back your last card.
+- **Claim** takes all the remaining tricks, or the number you choose, and is
+  accepted when you could take them against any defense.
+- **New deal** abandons this deal for the next one.
 
 ## Building
 

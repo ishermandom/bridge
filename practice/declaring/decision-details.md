@@ -214,3 +214,28 @@ progress included. It's accepted when declarer can take at least that many
 against double-dummy defense, assuming declarer then plays perfectly. Undo takes
 back the player's last card and every robot card after it; the robots then
 choose again, possibly differently.
+
+## Interface {#interface}
+
+A pass through every state of a hand in both color schemes, from a designer's
+seat, found one real bug and several rough edges. What came of it:
+
+- **Face-down dummy**: before the opening lead, dummy's backs lay out at full
+  width and pushed East off the table. They now fan like the defenders' stacks.
+- **Bid meanings**: a native tooltip, slow to appear and in the bidder's raw
+  notation (`12-21 hcp, 0-3C 4+D 5+H 0-3S (opened)`), gave way to a line under
+  the auction that answers at once, in plain words: `12–18 HCP · 5+♥ · 4+♦`,
+  `Stayman: asks for a four-card major · 8+ HCP`. Passes that show nothing have
+  no meaning to point at.
+- **The trick and the last trick**: the four cards now sit apart in a diamond,
+  and the previous trick stays readable in the table's top-left corner.
+- **Whose turn**: the hand to play from glows, which matters most when the turn
+  passes to dummy.
+- **Revealed defenders**: after play, East and West show as compact hand
+  diagrams, one line of ranks per suit. Card faces in the narrow side columns
+  overflowed the table whenever a defender held a long suit.
+- **Controls**: New deal is available mid-hand, and Claim defaults to all the
+  remaining tricks, the usual case. The last trick's forced cards play
+  themselves.
+- **Waiting**: the first deal's few seconds show an empty table with a status
+  line rather than a bare page.

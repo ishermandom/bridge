@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 // The table from the declarer's chair: dummy across, the defenders to either
-// side, and the trick in the middle.
+// side, the trick in the middle, and the last trick in a corner.
 
 import { Card, Hand, SEAT_NAMES, Seat } from "../model/cards";
 import { PlayedCard } from "../model/play";
-import { CardFace } from "./CardFace";
+import { CardFace, CardText } from "./CardFace";
 import { HandView } from "./HandView";
 
 interface TableViewProps {
@@ -17,6 +17,9 @@ interface TableViewProps {
   readonly trick: readonly PlayedCard[];
   /** The winner of `trick` once it is complete. */
   readonly trickWinner: Seat | undefined;
+  /** The trick before the one in the middle, once there is one. */
+  readonly previousTrick: readonly PlayedCard[];
+  readonly previousTrickWinner: Seat | undefined;
   readonly toMove: Seat | undefined;
   readonly playable: readonly Card[];
   readonly onPlay: (card: Card) => void;
@@ -24,53 +27,85 @@ interface TableViewProps {
   readonly status: string | undefined;
 }
 
+const LAST_TRICK_ORDER = [Seat.West, Seat.North, Seat.East, Seat.South];
+
 export function TableView({
   hands,
   faceUp,
   trick,
   trickWinner,
+  previousTrick,
+  previousTrickWinner,
   toMove,
   playable,
   onPlay,
   status,
 }: TableViewProps) {
-  const handAt = (seat: Seat, layout: "row" | "column") => (
-    <div className={`seat seat-${SEAT_NAMES[seat].toLowerCase()}`}>
-      <div className={`seat-label ${toMove === seat ? "to-move" : ""}`}>
-        {SEAT_NAMES[seat]}
-        {seat === Seat.North ? " (dummy)" : ""}
-        {seat === Seat.South ? " (you)" : ""}
+  const handAt = (seat: Seat, layout: "row" | "column") => {
+    const isPlayersTurn = toMove === seat && playable.length > 0;
+    return (
+      <div
+        className={`seat seat-${SEAT_NAMES[seat].toLowerCase()} ${
+          isPlayersTurn ? "seat-active" : ""
+        }`}
+      >
+        <div className={`seat-label ${toMove === seat ? "to-move" : ""}`}>
+          {SEAT_NAMES[seat]}
+          {seat === Seat.North ? " (dummy)" : ""}
+          {seat === Seat.South ? " (you)" : ""}
+        </div>
+        <HandView
+          hand={hands[seat]}
+          isFaceUp={faceUp[seat]}
+          playable={toMove === seat ? playable : []}
+          onPlay={onPlay}
+          layout={layout}
+        />
       </div>
-      <HandView
-        hand={hands[seat]}
-        isFaceUp={faceUp[seat]}
-        playable={toMove === seat ? playable : []}
-        onPlay={onPlay}
-        layout={layout}
-      />
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="table">
       {handAt(Seat.North, "row")}
       {handAt(Seat.West, "column")}
       <div className="trick-area">
-        {trick.map(({ seat, card }) => (
-          <div
-            key={`${seat}`}
-            className={`trick-card trick-${SEAT_NAMES[seat].toLowerCase()}`}
-          >
-            <CardFace
-              card={card}
-              highlight={trickWinner === seat ? "winner" : undefined}
-            />
-          </div>
-        ))}
+        <div className="trick">
+          {trick.map(({ seat, card }) => (
+            <div
+              key={`${seat}`}
+              className={`trick-card trick-${SEAT_NAMES[seat].toLowerCase()}`}
+            >
+              <CardFace
+                card={card}
+                highlight={trickWinner === seat ? "winner" : undefined}
+              />
+            </div>
+          ))}
+        </div>
         {status && <div className="trick-status">{status}</div>}
       </div>
       {handAt(Seat.East, "column")}
       {handAt(Seat.South, "row")}
+      {previousTrick.length === 4 && (
+        <div className="last-trick" aria-label="Last trick">
+          <div className="last-trick-label">Last trick</div>
+          {LAST_TRICK_ORDER.map((seat) => {
+            const played = previousTrick.find((entry) => entry.seat === seat);
+            return (
+              <div
+                key={seat}
+                className={`last-trick-card ${
+                  previousTrickWinner === seat ? "won" : ""
+                } ${previousTrick[0].seat === seat ? "led" : ""}`}
+              >
+                <span className="last-trick-seat">{SEAT_NAMES[seat][0]}</span>
+                {played && <CardText card={played.card} />}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

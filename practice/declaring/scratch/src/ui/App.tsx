@@ -180,6 +180,28 @@ export default function App() {
     };
   }, [game, pool]);
 
+  // On the last trick every card is forced, so the player's play themselves.
+  useEffect(() => {
+    if (game === undefined || game.outcome !== undefined) {
+      return;
+    }
+    const seat = nextToPlay(game.play);
+    const isLastTrick = tricksRemaining(game.play) === 1;
+    if (seat === undefined || !isPlayerSeat(seat) || !isLastTrick) {
+      return;
+    }
+    const play = game.play;
+    const [card] = legalCards(play);
+    const timer = setTimeout(() => {
+      setGame((current) =>
+        current !== undefined && current.play === play
+          ? afterPlaying(current, card)
+          : current,
+      );
+    }, ROBOT_PLAY_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [game]);
+
   // Once the hand is over, review it double dummy.
   useEffect(() => {
     if (game?.outcome === undefined) {
@@ -215,10 +237,17 @@ export default function App() {
     return (
       <main className="page">
         <h1>Declarer practice</h1>
-        <p className="muted">
-          Shuffling and bidding… The first deal takes a few seconds while the
-          robots start up.
-        </p>
+        <div className="layout">
+          <div className="table table-waiting">
+            <p className="waiting-message">
+              Shuffling and bidding…
+              <span className="waiting-detail">
+                The first deal takes a few seconds while the robots start up.
+              </span>
+            </p>
+          </div>
+          <aside className="side-panel side-panel-waiting" />
+        </div>
       </main>
     );
   }
@@ -270,9 +299,17 @@ export default function App() {
   };
 
   const shownTrick = trickToShow(play);
-  const tricks = tricksOf(play);
+  const completedTricks = tricksOf(play).filter(
+    (trick) => trick.winner !== undefined,
+  );
   const shownWinner =
-    shownTrick.length === 4 ? tricks.at(-1)?.winner : undefined;
+    shownTrick.length === 4 ? completedTricks.at(-1)?.winner : undefined;
+  // The trick before the one in the middle: the last completed trick while
+  // a new one is under way, or the one before that between tricks.
+  const previousTrick =
+    currentTrickCards(play).length > 0
+      ? completedTricks.at(-1)
+      : completedTricks.at(-2);
   const isDummyDown = play.plays.length > 0;
   const hands = outcome === undefined ? remainingHands(play) : play.deal;
   const faceUp =
@@ -289,6 +326,10 @@ export default function App() {
           faceUp={faceUp}
           trick={outcome?.kind === "claimed" ? [] : shownTrick}
           trickWinner={shownWinner}
+          previousTrick={
+            outcome === undefined ? (previousTrick?.cards ?? []) : []
+          }
+          previousTrickWinner={previousTrick?.winner}
           toMove={toMove}
           playable={isPlayerTurn ? legalCards(play) : []}
           onPlay={onPlay}
@@ -308,6 +349,7 @@ export default function App() {
               canUndo={lastPlayerCardIndex >= 0}
               onUndo={onUndo}
               onClaim={onClaim}
+              onNewDeal={() => void showNextBoard()}
               claimMessage={claimMessage}
             />
           ) : (
@@ -380,6 +422,7 @@ interface PlayControlsProps {
   readonly canUndo: boolean;
   readonly onUndo: () => void;
   readonly onClaim: (claimedTricks: number) => Promise<void>;
+  readonly onNewDeal: () => void;
   readonly claimMessage: string | undefined;
 }
 
@@ -389,46 +432,51 @@ function PlayControls({
   canUndo,
   onUndo,
   onClaim,
+  onNewDeal,
   claimMessage,
 }: PlayControlsProps) {
   const remaining = tricksRemaining(play);
-  const [claimCount, setClaimCount] = useState(remaining);
+  // Undefined claims every remaining trick, the usual case.
+  const [claimCount, setClaimCount] = useState<number>();
   const [isChecking, setChecking] = useState(false);
-  const clampedClaim = Math.min(claimCount, remaining);
+  const claimed = Math.min(claimCount ?? remaining, remaining);
   const canClaim = isPlayerTurn && play.plays.length > 0 && !isChecking;
 
   const submitClaim = async () => {
     setChecking(true);
     try {
-      await onClaim(clampedClaim);
+      await onClaim(claimed);
     } finally {
       setChecking(false);
     }
   };
 
   return (
-    <section className="controls">
-      <button onClick={onUndo} disabled={!canUndo}>
-        Undo
-      </button>
-      <span className="claim">
-        Claim{" "}
+    <section className="play-controls">
+      <div className="controls">
+        <button onClick={onUndo} disabled={!canUndo}>
+          Undo
+        </button>
+        <button onClick={onNewDeal}>New deal</button>
+      </div>
+      <div className="controls claim">
+        <button onClick={() => void submitClaim()} disabled={!canClaim}>
+          {isChecking ? "Checking…" : "Claim"}
+        </button>
         <select
-          value={clampedClaim}
+          aria-label="Tricks to claim"
+          value={claimed}
           onChange={(event) => setClaimCount(Number(event.target.value))}
           disabled={!canClaim}
         >
           {Array.from({ length: remaining + 1 }, (_, count) => (
             <option key={count} value={count}>
-              {count}
+              {count === remaining ? `all ${count}` : count}
             </option>
           ))}
-        </select>{" "}
-        of {remaining}
-        <button onClick={() => void submitClaim()} disabled={!canClaim}>
-          {isChecking ? "Checking…" : "Claim"}
-        </button>
-      </span>
+        </select>
+        <span className="muted">of the remaining tricks</span>
+      </div>
       {claimMessage && <p className="claim-message">{claimMessage}</p>}
     </section>
   );
