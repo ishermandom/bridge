@@ -771,6 +771,11 @@ comparisons themselves, and what their silences mean, are argued in
     2026-10-26 the user gave it as `NW`, a seat for each direction, and each
     board's side from the recap then placed every board, though the pair changed
     direction three times.
+  - Note: ACBL's live results name a player in every seat, in the BBO hand
+    viewer link each board carries, but those names are not the seating. For
+    2026-11-28 and 29 the links put the user North in both mornings, as the user
+    sat, and East in both afternoons, where the user sat West. They look to seat
+    a pair's first-listed player North or East every time.
   - Open question: which route to take. Seating could be configured beside
     `player_name` — but a pair changes direction mid-session, as the 2026-08-31
     session does over boards 13 to 15, so the setting would have to say which
@@ -780,6 +785,14 @@ comparisons themselves, and what their silences mean, are argued in
     down. Reading the scoring file is real data too and changes nothing on the
     sheet, but it settles seats only up to a switch, and it needs a fetch for
     the file plus a dependency that reads Access databases.
+- [ ] Name a transcript page for its record's file rather than its session key.
+      {#page-by-record-stem}
+  - Rationale: `transcript --page` writes `<session_key>.html`, but a sheet
+    after the first in its scan carries a `-p2` suffix in its record's file name
+    and not in its key (`session_keys.record_stem`). The 2026-11-28 and
+    2026-11-29 afternoon pages were each renamed by hand to match its record and
+    its plain text. Two sheets of one scan sharing a footer, the case the suffix
+    exists for, would write one page over the other.
 - [ ] Decide whether the transcript should be able to show the sheet's marks on
       demand.
   - Open question: that the transcript leaves out boxes, alert marks, circled
