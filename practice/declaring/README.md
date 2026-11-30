@@ -18,6 +18,11 @@ the hand to play from glows. Point at a call in the auction to see what the
 bidder meant by it, and glance at the table's top-left corner for the last
 trick. The cards of the last trick play themselves.
 
+The robot defenders card the way a SAYC partnership would, so their spot cards
+carry information: they lead fourth best from length and the top of a sequence,
+and the first time they follow to a suit they signal attitude on partner's lead
+(high encourages) and count on yours (high, then low, with an even number).
+
 Every deal has an id, shown under the contract and kept in the page's address as
 `?deal=…`. Opening the same address replays the same deal, and the robots answer
 the same plays the same way, so a deal can be bookmarked, shared with a friend,

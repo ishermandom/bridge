@@ -179,9 +179,17 @@ Each robot decision:
    fit the auction's ranges, the remaining samples drop the point range, then
    the length ranges. Voids proven in play always hold.
 2. **Solve each** double dummy, getting the trick count for every legal card.
-3. **Play the best average.** Among equal cards, lead the top of a sequence of
-   honors, otherwise play the lowest. A tie across suits goes to a random suit,
-   so the robots don't always discard from the same one.
+3. **Play the best average.** Among equal cards, card by SAYC convention (see
+   `scratch/src/robots/carding.ts` for which card when). A tie across suits goes
+   to a random suit, so the robots don't always discard from the same one.
+
+Carding matters for a declarer-practice site because reading the defenders' spot
+cards is part of declarer play: the Rule of 11 needs a fourth-best lead, and
+counting a suit leans on the defenders' count signals. Robots that always played
+their lowest equal card gave wrong information, such as the 2 led from K8742.
+Signals cost nothing here, since the robot chooses only among cards that average
+exactly the same tricks across its layouts; a spot card that might matter in
+even one layout isn't tied, and the robot plays it as the solver says.
 
 When all legal cards are interchangeable in every layout (touching cards, with
 nothing between them outstanding), the robot plays at once without solving.
@@ -192,7 +200,8 @@ of the cards.
 
 Known weaknesses, accepted for now:
 
-- **No signals**: defenders neither give nor read attitude or count.
+- **Signals given, never read**: a robot's sampled layouts ignore its partner's
+  attitude and count signals.
 - **Over-optimism**: each layout is solved as if the defender would know it, so
   a robot sometimes picks a play that only works if it guesses right later.
 - **No inferences from declarer's play**: the robots don't reason about why

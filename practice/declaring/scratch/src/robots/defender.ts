@@ -9,20 +9,14 @@
 // counting how often the contract is beaten, suits matchpoint scoring, where
 // every overtrick counts.
 //
-// Among cards that average the same, the choice follows simple carding with no
-// signals: lead the top of a sequence of honors, otherwise play the lowest.
+// Among cards that average the same, carding.ts chooses by SAYC convention.
 
 import { SeatKnowledge } from "../bidder/types";
 import { Card, Deal, Rank, Seat, Suit, cardKey, ranksOf } from "../model/cards";
-import {
-  Play,
-  currentTrickCards,
-  legalCards,
-  nextToPlay,
-  remainingHands,
-} from "../model/play";
+import { Play, legalCards, nextToPlay, remainingHands } from "../model/play";
 import { positionWithHands } from "../solver/positions";
 import { Solver } from "../solver/types";
+import { cardFromTies } from "./carding";
 import { defenderView, sampleLayouts } from "./sampling";
 
 /** Layouts imagined per decision: enough to steady the averages. */
@@ -30,9 +24,6 @@ const SAMPLE_COUNT = 40;
 
 /** Cards whose averages differ by less than this count as tied. */
 const TIE_TOLERANCE = 1e-9;
-
-/** Ranks from the ten up count as honors for leading top of a sequence. */
-const LOWEST_SEQUENCE_HONOR: Rank = 10;
 
 export async function chooseDefenderCard(
   play: Play,
@@ -47,7 +38,7 @@ export async function chooseDefenderCard(
   const legal = legalCards(play);
   const groups = equivalentGroups(remainingHands(play), seat, legal);
   if (groups.length === 1) {
-    return preferredCard(play, groups[0], groups);
+    return cardFromTies(play, groups[0], groups);
   }
 
   const view = defenderView(play, seat, knowledge);
@@ -73,7 +64,7 @@ export async function chooseDefenderCard(
   // always discard from the same suit; within the suit, carding decides.
   const tiedSuits = [...new Set(tied.map((card) => card.suit))];
   const chosenSuit = tiedSuits[Math.floor(random() * tiedSuits.length)];
-  return preferredCard(
+  return cardFromTies(
     play,
     tied.filter((card) => card.suit === chosenSuit),
     groups,
@@ -124,28 +115,4 @@ function isOutstandingBetween(
     .filter((_, other) => other !== seat)
     .reduce((holding, hand) => holding | hand[suit], 0);
   return ranksOf(othersHolding).some((rank) => rank > low && rank < high);
-}
-
-/**
- * The card to play from `tied`, a set of equally good cards in one suit: when
- * leading, the top of a tied sequence of honors if there is one; otherwise
- * the lowest. `groups` are the equivalent groups `tied` is drawn from.
- */
-function preferredCard(
-  play: Play,
-  tied: readonly Card[],
-  groups: readonly (readonly Card[])[],
-): Card {
-  const lowest = tied.reduce((a, b) => (b.rank < a.rank ? b : a));
-  const isLeading = currentTrickCards(play).length === 0;
-  if (!isLeading) {
-    return lowest;
-  }
-  const honorSequence = groups.find(
-    (group) =>
-      group.length >= 2 &&
-      group[0].rank >= LOWEST_SEQUENCE_HONOR &&
-      group.every((card) => tied.includes(card)),
-  );
-  return honorSequence?.[0] ?? lowest;
 }
