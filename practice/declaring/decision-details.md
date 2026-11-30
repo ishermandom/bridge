@@ -53,7 +53,8 @@ Python 2 test results exactly (966 of 1204 positions then, 972 of 1213 now, the
 extra positions added upstream later). An auction takes about 36 ms under
 Pyodide.
 
-Quality, measured over 500 random deals double dummy:
+Quality as ported, measured over 500 random deals double dummy (see
+#bidder-yardstick for the later, sharper measure):
 
 - 1% passed out; no crashes.
 - Contracts make 72%, go down one 15%, down two or more 12%.
@@ -70,6 +71,67 @@ bounds: about 11% of hands hold points outside their range, because each rule
 counts points its own way (length points, support points, or a notrump count).
 Nearly all misses are within two points, so the defenders' sampler accepts two
 points of slack.
+
+## EPBot as the yardstick {#bidder-yardstick}
+
+`scratch/tools/compare_bidders.py` bids the same random deals with our bidder
+and with EPBot (the rule-based engine inside Edward Piwowar's BBA, playing its
+SAYC card for both sides) and scores both auctions double dummy. EPBot's native
+library is installed outside the repository, at `/Users/Shared/data/bridge/`, by
+the session-analysis work that first drove it; the harness solves with a native
+build of the same solver the site uses (`dds/build.sh native`).
+
+The measure is each auction's distance from double-dummy par, in IMPs. A first
+version compared the two bidders' scores head to head, but each bidder bids both
+sides of its own auction, so one side's gain is the other's loss and the
+head-to-head average says little. Distance from par counts every misjudgment, by
+either side, against the bidder that made it.
+
+Double dummy is a fair stand-in at game level: across 80,000 tournament
+contracts, 3NT made 70% in real play against 66% double dummy, and four of a
+major 67% against 65% ([Pavlicek](https://www.rpbridge.net/8j45.htm)).
+
+## The captain {#captain}
+
+The ported bidder already has generic game rules, but two things kept them from
+firing. Each call is claimed by exactly one rule for its meaning, so a specific
+rule that rejects the hand blocks the generic one; and the generic rules count
+partner at his minimum. The bidder then found no rule and passed.
+
+Research on how other bidders handle later rounds pointed to the textbook
+captain: the partner who knows more places the contract
+([GIB's paper](https://arxiv.org/pdf/1106.0669) describes default rules and
+simulation layered on a rule base; the
+[saycbridge z3 bidder](https://github.com/eseidel/saycbridge/blob/master/src/z3b/natural.py)
+uses the same combined-point thresholds). `placement.py` is that captain, kept
+deliberately small: it steps in only at a pass, only when the partnership owns
+the auction below game, and only ever bids game.
+
+Its thresholds follow Pavlicek's studies of real and double-dummy results: 3NT
+at 24 combined high-card points
+([rpbridge.net/9z64](https://www.rpbridge.net/9z64.htm)), four of a major at 25
+counting support points, five of a minor at 29
+([rpbridge.net/ac01](https://rpbridge.net/ac01.htm)). Lowering the major and
+minor thresholds by a point bid 57 more games per 1,000 deals for no change in
+distance from par, so the textbook values stand.
+
+Two rule fixes went with it, both listed in the vendored README: a hand's
+distribution points no longer count against the top of its shown range, and
+balancing overcalls and 1NT reach 16 points.
+
+Over 1,000 random deals (seed 2):
+
+| Bidder            | IMPs from par | Games bid | Games made |
+| ----------------- | ------------- | --------- | ---------- |
+| Ported, unchanged | 5.12          | 303       | 77%        |
+| With the captain  | 4.95          | 386       | 73%        |
+| EPBot, SAYC       | 4.68          | 443       | 67%        |
+
+What remains, by size: games stopped short of on judgment calls (combined values
+just under a threshold, or two-suiters with no way to show the second suit),
+missed slams, which are out of scope, and competitive auctions. Invitations are
+the obvious next step; the captain never invites, because partner's rules would
+not know how to answer one.
 
 ## Robot defense {#defense}
 

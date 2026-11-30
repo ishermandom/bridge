@@ -199,7 +199,9 @@ class BalancingOvercall(Rule):
 class BalancingOvercallNotrump(BalancingOvercall):
     priority = priorities.NotrumpOvercall
     implied_constraints = {
-        '1N': [HighCardPointRange(12, 14)],
+        # Declarer trainer change: up to 16 points; upstream's 12-14 left a
+        # balanced 15-16 point hand no way to balance.
+        '1N': [HighCardPointRange(12, 16)],
         '2N': [HighCardPointRange(19, 21)],
     }
     shared_implied_constraints = BalancingOvercall.shared_implied_constraints + [Balanced(), SetNotrumpProtocol(), StoppersInOpponentsSuits()]
@@ -209,9 +211,11 @@ class BalancingSuitedOvercall(BalancingOvercall):
     preconditions = BalancingOvercall.preconditions + [IsSuit(), LastBidWasSuit(), NotJumpFromLastContract()]
     implied_constraints = {
         # Unlike DirectSuitedOvercall, we're requiring 5 at the one level.  Unclear if that's correct.
-        Rule.LEVEL_1: [HighCardPointRange(5, 13), MinLength(5), MaximumLengthInLastBidSuit(3)],
-        Rule.LEVEL_2: [HighCardPointRange(7, 13), MinLength(5), MaximumLengthInLastBidSuit(5)],
-        Rule.LEVEL_3: [HighCardPointRange(10, 13), MinLength(6), MaximumLengthInLastBidSuit(5)],
+        # Declarer trainer change: up to 16 points, as for a direct overcall;
+        # upstream stopped at 13, leaving a 14-16 point hand no way to balance.
+        Rule.LEVEL_1: [HighCardPointRange(5, 16), MinLength(5), MaximumLengthInLastBidSuit(3)],
+        Rule.LEVEL_2: [HighCardPointRange(7, 16), MinLength(5), MaximumLengthInLastBidSuit(5)],
+        Rule.LEVEL_3: [HighCardPointRange(10, 16), MinLength(6), MaximumLengthInLastBidSuit(5)],
     }
     shared_implied_constraints = BalancingOvercall.shared_implied_constraints + [MinHonors(HonorConstraint.THREE_OF_TOP_FIVE)]
     priority = priorities.BalancingSuitedOvercall

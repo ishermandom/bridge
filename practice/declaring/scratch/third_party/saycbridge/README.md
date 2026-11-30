@@ -63,3 +63,21 @@ The KBB unit tests that `test-sayc` leaves out run with
 `python3 -m unittest kbb.handconstraints_unittest kbb.semanticbids_unittest kbb.interpreter_unittest`
 from `src`. `core/tests/test_callexplorer.py` fails upstream too: its first case
 builds `Call('')`.
+
+## Changes beyond the port
+
+The declarer trainer changes the bidder in a few places to reach game more
+often. Each change carries a "Declarer trainer change" comment at the site.
+`tools/compare_bidders.py` (beside `third_party/`) measures the bidder against
+EPBot double dummy, and is how each change was judged.
+
+- **`placement.py`** (ours): a captain who bids game where the KBB would pass,
+  when the partnership owns the auction and its combined values warrant it.
+  `browser_entry.py` consults it at default passes and at the "game is remote"
+  passes, and marks its calls with `fallback: "placement"`.
+- **`kbb/bidder.py`**: only high-card points past the top of a hand's shown
+  range disqualify it. Upstream also counted distribution points against that
+  top, so a hand too strong for its own opening bid found no rule and passed.
+- **`kbb/rules/competitive.py`**: balancing overcalls reach 16 points, and a
+  balancing 1NT shows 12-16, where upstream stopped at 13 and 14 and left
+  stronger hands no way to act in the pass-out seat.

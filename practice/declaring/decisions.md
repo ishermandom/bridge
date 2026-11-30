@@ -15,8 +15,16 @@ same anchors.
   or desktop; phones are out of scope.
 - **Robots bid with SAYC Bridge's knowledge-based bidder** {#bidder} (owner): a
   2013 rule-based SAYC bidder in Python, ported to Python 3 and run under
-  Pyodide. Its contracts are often too low, and improving it is its own project;
-  scripted auctions were ruled out.
+  Pyodide. Scripted auctions were ruled out.
+- **EPBot is the bidder's yardstick** {#bidder-yardstick} (Claude): a harness
+  bids the same random deals with our bidder and with EPBot, the engine inside
+  BBA, and scores each by its distance from double-dummy par. Every bidder
+  change is judged by that number.
+- **A captain bids the games the rules miss** {#captain} (Claude): when the
+  bidder would pass below game, a small placement layer adds partner's shown
+  strength to its own and bids game if the total warrants it. It closed about
+  40% of the gap to EPBot; slams, invitations, and competitive judgment remain
+  the bidder's weak spots.
 - **Robots defend by sampling layouts and solving them** {#defense} (Claude):
   each defender imagines 40 layouts consistent with what it can see and what the
   auction showed, solves each double dummy, and plays the best card on average.

@@ -6,25 +6,27 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` done · `[-]` droppe
 
 **Goal:** the site live on GitHub Pages for the owner's friend.
 
+- [ ] **Push the deploy workflow** {#push-workflow} — owner only: the sandbox's
+      GitHub token lacks the `workflow` scope, so it can't push the commit that
+      adds `.github/workflows/declaring-pages.yml`. Push `main` from a machine
+      whose credentials have that scope.
 - [ ] **Turn on GitHub Pages** {#enable-pages} — owner only: in the repository
       settings under Pages, set the source to "GitHub Actions". The workflow
-      `.github/workflows/declaring-pages.yml` deploys on each push to `main`
-      that touches `practice/declaring/`.
+      deploys on each push to `main` that touches `practice/declaring/`.
 - [ ] **Watch the first deploy** {#first-deploy} — the workflow has never run;
       check its first run and fix whatever the CI environment differs on.
-      Depends on #enable-pages.
+      Depends on #push-workflow and #enable-pages.
 
 ---
 
 ## Backlog
 
-- [ ] **Bid games with game values** {#bidder-games} — the main bidder weakness:
-      with 25–32 combined points the bidder stopped in a partscore on 43 of 46
-      deals. Start from its "no-rule" passes. See `decision-details.md #bidder`
-      for the measurements.
-  - Note: the measurement harness (bid random deals, solve double dummy) was a
-    throwaway script; rebuilding it is the first step, so each change can be
-    measured.
+- [ ] **Invitations** {#invitations} — the largest remaining bidding gap is
+      games missed on judgment: combined values near a threshold, where a
+      textbook pair would invite. The captain never invites, because partner's
+      rules wouldn't know how to answer. See `decision-details.md #captain`.
+  - Note: measure with `scratch/tools/compare_bidders.py` (IMPs from par against
+    EPBot), 1,000 deals at seed 2 for comparison with the recorded numbers.
 - [ ] **Pass more of the auction's picture to the defenders** — the bidder also
       tracks balanced shape and stoppers, which would sharpen the sampled
       layouts.

@@ -44,6 +44,7 @@ from core.suit import CLUBS, DIAMONDS, HEARTS, SPADES, suit_char
 from kbb.bidder import CallSelection, KnowledgeBasedBidder
 from kbb.interpreter import BidInterpreter
 from kbb.knowledge import PositionKnowledge
+from placement import OVERRULABLE_PASS_RULES, captain_call
 
 # PBN lists a hand's suits as spades.hearts.diamonds.clubs.
 PBN_SUIT_ORDER = (SPADES, HEARTS, DIAMONDS, CLUBS)
@@ -57,7 +58,7 @@ UNKNOWN_HAND_SUMMARY = "?"
 
 
 class Fallback(enum.Enum):
-    """Why a seat passed without the KBB having chosen that pass."""
+    """Why a call came from somewhere other than a KBB rule."""
 
     # The KBB found no call consistent with the hand; the original program
     # passed in this case.
@@ -65,6 +66,9 @@ class Fallback(enum.Enum):
     # The KBB raised while choosing a call; the original server would have
     # failed the request instead.
     ERROR = "error"
+    # Not a pass: the captain in `placement.py` bid game where the KBB would
+    # have passed.
+    PLACEMENT = "placement"
 
 
 class CallRecord(TypedDict):
@@ -171,11 +175,14 @@ def _call_record(
 ) -> CallRecord:
     """Return the reply's entry for one call."""
     has_rule = selection is not None and selection.rule is not None and fallback is None
+    explanation = _explanation(selection) if has_rule else None
+    if fallback == Fallback.PLACEMENT:
+        explanation = PLACEMENT_EXPLANATION
     return {
         "seat": position.char,
         "call": call.name,
         "rule": selection.rule.name if has_rule else None,
-        "explanation": _explanation(selection) if has_rule else None,
+        "explanation": explanation,
         "fallback": fallback.value if fallback else None,
         "error": error,
     }
@@ -190,6 +197,22 @@ def _seat_knowledge(position_knowledge: PositionKnowledge) -> SeatKnowledge:
             for suit in PBN_SUIT_ORDER
         },
     }
+
+
+PLACEMENT_EXPLANATION = "To play: game, on the partnership's combined values."
+
+
+def _captain_call_or_none(hand: Hand, history: CallHistory) -> Call | None:
+    """The captain's game bid in place of a pass, or None.
+
+    Like the KBB itself, the captain reads the auction with the KBB's
+    interpreter, so an unusual auction can make it raise; the pass then
+    stands.
+    """
+    try:
+        return captain_call(hand, history)
+    except Exception:
+        return None
 
 
 def bid_deal(request_json: str) -> str:
@@ -221,6 +244,17 @@ def bid_deal(request_json: str) -> str:
         if fallback is None and selection.call is None:
             fallback = Fallback.NO_RULE
         call = Pass() if fallback else selection.call
+        is_overrulable_pass = fallback == Fallback.NO_RULE or (
+            fallback is None
+            and call.is_pass()
+            and selection.rule is not None
+            and selection.rule.name in OVERRULABLE_PASS_RULES
+        )
+        if is_overrulable_pass:
+            game = _captain_call_or_none(hands[position.index], history)
+            if game is not None:
+                call = game
+                fallback = Fallback.PLACEMENT
         calls.append(_call_record(position, call, selection, fallback, error))
         history.calls.append(call)
 

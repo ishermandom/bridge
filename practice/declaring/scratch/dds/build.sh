@@ -13,6 +13,10 @@
 # Requires `em++` on `PATH` (for example, after `source emsdk_env.sh`). Fetches
 # the solver source at a pinned commit into a git-ignored cache, then writes
 # `dds.mjs` and `dds.wasm` into the git-ignored `src/generated/dds/`.
+#
+# `build.sh native` instead builds a native shared library with the system C++
+# compiler, `dds/.cache/libdds.dylib` (or `.so`), for the Python tools in
+# `tools/` to call through `ctypes`.
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
 scratch_dir=$(dirname "$script_dir")
@@ -22,7 +26,13 @@ dds_url="https://github.com/dds-bridge/dds/archive/$dds_commit.tar.gz"
 source_dir="$script_dir/.cache/dds-$dds_commit"
 output_dir="$scratch_dir/src/generated/dds"
 
-if ! command -v em++ > /dev/null; then
+# `${1:-wasm}`: the first argument, or `wasm` when none is given.
+mode="${1:-wasm}"
+if [ "$mode" != wasm ] && [ "$mode" != native ]; then
+  echo "build.sh: unknown mode '$mode'; expected 'wasm' or 'native'" >&2
+  exit 2
+fi
+if [ "$mode" = wasm ] && ! command -v em++ > /dev/null; then
   echo "build.sh: em++ not found on PATH; activate emsdk first" >&2
   exit 1
 fi
@@ -50,6 +60,25 @@ sources=()
 while IFS= read -r -d '' source; do
   sources+=("$source")
 done < <(find "$library_dir" -name '*.cpp' -not -path '*/tests/*' -print0)
+
+if [ "$mode" = native ]; then
+  library_suffix=so
+  if [ "$(uname)" = Darwin ]; then
+    library_suffix=dylib
+  fi
+  native_library="$script_dir/.cache/libdds.$library_suffix"
+  c++ -O3 -std=c++20 -shared -fPIC \
+    -I"$library_dir" -I"$library_dir/api" \
+    "${sources[@]}" \
+    -o "$native_library"
+  native_status=$?
+  if [ "$native_status" -ne 0 ]; then
+    echo "build.sh: c++ failed with status $native_status" >&2
+    exit "$native_status"
+  fi
+  echo "build.sh: wrote $native_library"
+  exit 0
+fi
 
 # The solver's C interface, plus the allocator for passing structs in.
 exported_functions="['_dds_c_create_solvercontext','_dds_c_solve_board'"
