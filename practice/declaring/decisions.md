@@ -1,0 +1,41 @@
+# Declarer practice: decisions
+
+The main decisions behind the declarer-practice site, a sentence or three each.
+Each names who made it: the owner, or Claude where the owner left it open.
+`decision-details.md` keeps the longer reasoning and the measurements, under the
+same anchors.
+
+- **Everything runs in the player's browser** {#browser-only} (owner): the site
+  is static files, so any free static host can serve it. The double-dummy solver
+  and the bidding robot run in WebAssembly inside Web Workers.
+- **Prototype bar** {#prototype-bar} (owner): the code lives under `scratch/`
+  and lands without code review. Tests still cover the game rules, scoring, and
+  the robots, where a silent bug would do the most harm.
+- **Large screens only** {#large-screens} (owner): the layout targets a laptop
+  or desktop; phones are out of scope.
+- **Robots bid with SAYC Bridge's knowledge-based bidder** {#bidder} (owner): a
+  2013 rule-based SAYC bidder in Python, ported to Python 3 and run under
+  Pyodide. Its contracts are often too low, and improving it is its own project;
+  scripted auctions were ruled out.
+- **Robots defend by sampling layouts and solving them** {#defense} (Claude):
+  each defender imagines 40 layouts consistent with what it can see and what the
+  auction showed, solves each double dummy, and plays the best card on average.
+  It neither gives nor reads signals.
+- **Defenders maximize average tricks** {#matchpoints} (owner): matchpoint
+  scoring, where overtricks count, rather than maximizing the chance of beating
+  the contract.
+- **A single-threaded solver in each of several workers** {#solver-threads}
+  (Claude): threads in WebAssembly need cross-origin isolation headers, which
+  GitHub Pages can't send. Running one copy per worker gives the same
+  parallelism without them.
+- **The deploy builds everything from source** {#build-from-source} (Claude): no
+  generated file is committed. The GitHub Actions workflow installs Emscripten,
+  builds the solver, runs the tests, and then builds the site.
+- **Hosted on GitHub Pages** {#hosting} (Claude; the owner had no preference):
+  it needs no new account and deploys on every push to `main`.
+- **The declarer always sits South** {#seating} (owner): the table turns so
+  whoever won the auction sits in the player's seat. Passed-out deals are dealt
+  again.
+- **A plain review after each hand** {#review} (owner): all four hands, the
+  double-dummy table, and every card that cost its side a trick. Undo and claims
+  are available during play, with claims checked against double-dummy defense.

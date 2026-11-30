@@ -1,0 +1,43 @@
+# Declarer practice
+
+Practice declarer play in the browser. Robots bid all four hands and turn the
+table so you declare from South; robot defenders then play against you, and
+after each hand a double-dummy review shows what best play would have made and
+which cards cost tricks.
+
+Everything runs in your browser: a rule-based SAYC bidder (Python, run with
+Pyodide) and Bo Haglund's double-dummy solver (compiled to WebAssembly), each in
+background workers. The site is a set of static files.
+
+## Playing
+
+Click a card to play it, from your hand or dummy's when it's that hand's turn.
+Hover a call in the auction to see what the bidder meant by it. **Undo** takes
+back your last card. **Claim** asks for a number of the remaining tricks and is
+accepted when you could take them against any defense.
+
+## Building
+
+The site lives under `scratch/`, at the prototype bar. To build it you need
+[Emscripten](https://emscripten.org/docs/getting_started/downloads.html) and
+Node.js. From `scratch/`:
+
+```sh
+source /path/to/emsdk/emsdk_env.sh  # puts em++ on PATH
+dds/build.sh                        # the solver, into src/generated/
+npm install
+npm run dev                         # a local server with live reload
+```
+
+`npm test` runs the unit tests; `npm run build` writes the static site to
+`dist/`. With the built site served (`npx vite preview`), the smoke test
+`node scripts/smoke.mjs http://localhost:4173/ 2 out.png` plays two hands in a
+headless browser and reports robot timings and any page errors.
+
+Pushing to `main` deploys to GitHub Pages through
+`.github/workflows/declaring-pages.yml`.
+
+## Design
+
+`decisions.md` lists the main decisions in brief; `decision-details.md` holds
+the reasoning and measurements behind them.

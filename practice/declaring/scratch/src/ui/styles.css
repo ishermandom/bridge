@@ -1,0 +1,484 @@
+/* Copyright 2026 Ilya Sherman (ishermandom@) */
+/* SPDX-License-Identifier: MIT */
+
+/* A green-felt table with white cards in a four-color deck, beside a plain
+   side panel. Built for a laptop or desktop screen. */
+
+:root {
+  --page-background: #f3f1ec;
+  --panel-background: #ffffff;
+  --panel-border: #dcd8cf;
+  --text: #1f2421;
+  --muted-text: #6b716c;
+  --felt: #1f5d3a;
+  --felt-edge: #174a2e;
+  --card-face: #ffffff;
+  --card-border: #b9b9b4;
+  --accent: #2f6fdb;
+  --winner: #f2c230;
+  --costly: #c62828;
+  --spades: #1a1a1a;
+  --hearts: #d0021b;
+  --diamonds: #e07b00;
+  --clubs: #1f7a32;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  color: var(--text);
+  background: var(--page-background);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-background: #161a18;
+    --panel-background: #222825;
+    --panel-border: #343c38;
+    --text: #e6e9e7;
+    --muted-text: #9aa39e;
+    --felt: #1b4d31;
+    --felt-edge: #133823;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+.page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px 24px 40px;
+}
+
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+.muted {
+  color: var(--muted-text);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.layout {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+/* ---- The table ---- */
+
+.table {
+  flex: 1 1 auto;
+  min-width: 820px;
+  display: grid;
+  grid-template-columns: 150px 1fr 150px;
+  grid-template-rows: auto 300px auto;
+  grid-template-areas:
+    ". north ."
+    "west trick east"
+    ". south .";
+  gap: 12px;
+  padding: 20px;
+  background: radial-gradient(
+    ellipse at center,
+    var(--felt) 60%,
+    var(--felt-edge)
+  );
+  border-radius: 18px;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.35);
+}
+
+.seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.seat-north {
+  grid-area: north;
+}
+.seat-south {
+  grid-area: south;
+}
+.seat-west {
+  grid-area: west;
+  justify-content: center;
+}
+.seat-east {
+  grid-area: east;
+  justify-content: center;
+}
+
+.seat-label {
+  color: #e8f0ea;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  padding: 2px 10px;
+  border-radius: 10px;
+}
+
+.seat-label.to-move {
+  background: var(--winner);
+  color: #2a2000;
+  font-weight: 600;
+}
+
+/* ---- Hands ---- */
+
+.hand {
+  display: flex;
+  min-height: 80px;
+}
+
+.hand-row {
+  flex-direction: row;
+  gap: 14px;
+}
+
+.hand-column {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hand-suit {
+  display: flex;
+}
+
+.hand-row .hand-suit .card + .card,
+.hand-column .hand-suit .card + .card {
+  margin-left: -24px;
+}
+
+.hand-hidden.hand-column {
+  align-items: center;
+}
+
+.hand-hidden.hand-column .card + .card {
+  margin-top: -66px;
+}
+
+/* ---- Cards ---- */
+
+.card {
+  position: relative;
+  width: 52px;
+  height: 74px;
+  flex: none;
+  padding: 4px 5px;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--card-face);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: default;
+}
+
+.card:disabled {
+  /* Browsers fade disabled buttons; cards keep their own look. */
+  opacity: 1;
+}
+
+.card-rank {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.card-suit {
+  font-size: 24px;
+  line-height: 1;
+  align-self: flex-end;
+}
+
+.card.playable {
+  cursor: pointer;
+  transition: transform 80ms ease-out;
+}
+
+.card.playable:hover {
+  transform: translateY(-10px);
+  z-index: 1;
+  border-color: var(--accent);
+}
+
+/* On the player's turn, cards that can't be played are faded. */
+.hand:has(.playable) .card:disabled {
+  filter: brightness(0.72);
+}
+
+.card-back {
+  background: repeating-linear-gradient(
+    45deg,
+    #2b4f8c,
+    #2b4f8c 4px,
+    #3a63a8 4px,
+    #3a63a8 8px
+  );
+  border: 2px solid #ffffff;
+}
+
+.card-winner {
+  outline: 3px solid var(--winner);
+  outline-offset: 1px;
+}
+
+.suit-S {
+  color: var(--spades);
+}
+.suit-H {
+  color: var(--hearts);
+}
+.suit-D {
+  color: var(--diamonds);
+}
+.suit-C {
+  color: var(--clubs);
+}
+
+/* Colored suit text outside a card face needs contrast against the panel. */
+@media (prefers-color-scheme: dark) {
+  .side-panel .suit-S {
+    color: #e6e9e7;
+  }
+}
+
+/* ---- The trick ---- */
+
+.trick-area {
+  grid-area: trick;
+  position: relative;
+}
+
+.trick-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.trick-north {
+  transform: translate(-50%, -118%);
+}
+.trick-south {
+  transform: translate(-50%, 18%);
+}
+.trick-west {
+  transform: translate(-160%, -50%);
+}
+.trick-east {
+  transform: translate(60%, -50%);
+}
+
+.trick-status {
+  position: absolute;
+  bottom: 4px;
+  width: 100%;
+  text-align: center;
+  color: #e8f0ea;
+  font-size: 13px;
+}
+
+/* ---- The side panel ---- */
+
+.side-panel {
+  flex: 0 0 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--panel-background);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.contract-name {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.trick-count {
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.auction {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.auction th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-text);
+  text-align: left;
+  padding: 2px 4px;
+}
+
+.auction td {
+  padding: 2px 4px;
+  font-weight: 600;
+}
+
+.auction td.explained {
+  cursor: help;
+  text-decoration: underline dotted var(--muted-text);
+  text-underline-offset: 3px;
+}
+
+.call-pass {
+  color: var(--muted-text);
+  font-weight: 400;
+}
+
+.call-double,
+.call-redouble {
+  color: var(--costly);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.claim {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.claim-message {
+  margin: 0;
+  color: var(--costly);
+  font-size: 13px;
+}
+
+button {
+  font: inherit;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--panel-border);
+  background: var(--page-background);
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.result {
+  padding: 10px 12px;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 600;
+}
+
+.result-made {
+  background: rgba(31, 122, 50, 0.14);
+}
+
+.result-down {
+  background: rgba(198, 40, 40, 0.12);
+}
+
+.result-score {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The review ---- */
+
+.review p {
+  margin: 0 0 10px;
+}
+
+.dd-table,
+.trick-record {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 10px;
+}
+
+.dd-table th,
+.dd-table td {
+  padding: 2px 8px;
+  text-align: center;
+}
+
+.dd-table thead th {
+  font-size: 16px;
+}
+
+.trick-record th {
+  font-size: 12px;
+  color: var(--muted-text);
+  padding: 2px 8px;
+}
+
+.trick-record td {
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+.trick-record td.led {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.trick-record td.won {
+  font-weight: 700;
+}
+
+.trick-record td.costly {
+  background: rgba(198, 40, 40, 0.14);
+  cursor: help;
+}
+
+.cost {
+  color: var(--costly);
+  font-size: 11px;
+  margin-left: 3px;
+}
+
+.error {
+  background: var(--panel-background);
+  border: 1px solid var(--costly);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.error pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+
+.credits {
+  margin-top: 18px;
+}
+
+.credits a {
+  color: inherit;
+}

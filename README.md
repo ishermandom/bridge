@@ -234,6 +234,16 @@ only a line that handles all of them succeeds — the correct technique, not a
 memorized layout. Currently a prototype under `practice/squeezes/scratch/`; see
 `practice/squeezes/spec.md` for the design.
 
+### Declarer practice (prototype)
+
+`practice/declaring/` — TypeScript, with a vendored Python bidder
+
+A browser-only site for practicing declarer play on random deals: robots bid all
+four hands, the table turns so you declare from South, and robot defenders play
+by sampling layouts and solving them double dummy. A double-dummy review follows
+each hand. The bidder and the solver both run in the browser through
+WebAssembly, so the site is static files; see `practice/declaring/README.md`.
+
 ## Licensing
 
 Different parts of this repository carry different licenses, reflecting the
