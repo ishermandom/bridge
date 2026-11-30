@@ -29,7 +29,7 @@ same anchors.
   each defender imagines 40 layouts consistent with what it can see and what the
   auction showed, solves each double dummy, and plays the best card on average.
   Among equally good cards it cards by SAYC convention, so its leads and signals
-  carry their usual meaning; it doesn't read its partner's signals.
+  carry their usual meaning, and it reads its partner's signals.
 - **Defenders maximize average tricks** {#matchpoints} (owner): matchpoint
   scoring, where overtricks count, rather than maximizing the chance of beating
   the contract.

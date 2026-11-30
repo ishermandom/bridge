@@ -177,11 +177,12 @@ Each robot decision:
 
 1. **Imagine layouts.** Deal the cards the defender can't see among the hands it
    can't see, consistent with its own cards, dummy's, the cards played, the
-   suits each player has shown out of, and what the auction showed (see
-   #bidder). A card only one hidden hand can hold goes there directly, so
-   sampling stays uniform and fast however many voids have shown up. If too few
-   layouts fit the auction, the remaining samples drop the point range, then the
-   rest of the auction's picture. Voids proven in play always hold.
+   suits each player has shown out of, what the auction showed (see #bidder),
+   and partner's signals. A card only one hidden hand can hold goes there
+   directly, so sampling stays uniform and fast however many voids have shown
+   up. If too few layouts fit, the remaining samples drop partner's signals,
+   then the point range, then the rest of the auction's picture. Voids proven in
+   play always hold.
 2. **Solve each** double dummy, getting the trick count for every legal card.
 3. **Play the best average.** Among equal cards, card by SAYC convention (see
    `scratch/src/robots/carding.ts` for which card when). A tie across suits goes
@@ -202,10 +203,23 @@ The defender never reads the real deal beyond what it can see. That separation
 is the whole difference between a fair robot and one that sees through the backs
 of the cards.
 
+**Measuring the defense.** `scratch/tools/defenseCheck.test.ts` bids deals with
+the site's bidder and has a double-dummy declarer play against the robots; every
+trick declarer takes beyond the double-dummy count is one the robots gave away.
+Some of that is unavoidable, since double-dummy defense sees every card. Over
+400 deals the robots gave away 0.54 tricks a deal, about 43% of them at the
+first trick, mostly on the opening lead, which is made blind. Measured the same
+way:
+
+- **The auction's picture** is worth 0.13 tricks a deal (standard error 0.05,
+  200 deals): hidden from the robots, they gave away 0.64.
+- **Reading partner's signals** showed no measurable gain: 0.02 tricks a deal
+  (standard error 0.02, 400 deals), changing one deal in ten. A first 200 deals
+  suggested 0.045; the next 200 showed none. It stays because robots that signal
+  to each other should read each other, and it costs nothing measurable.
+
 Known weaknesses, accepted for now:
 
-- **Signals given, never read**: a robot's sampled layouts ignore its partner's
-  attitude and count signals.
 - **Over-optimism**: each layout is solved as if the defender would know it, so
   a robot sometimes picks a play that only works if it guesses right later.
 - **No inferences from declarer's play**: the robots don't reason about why
