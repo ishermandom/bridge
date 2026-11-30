@@ -1039,6 +1039,10 @@ rationale lives in the design docs' open-question sections —
     Board 12 held three passes between South's 3NT and East's double, which put
     the double on South; board 17 held four opening passes and an extra one
     after 1C, which put circled bids on West.
+  - Note: on 2026-11-29 it caught four boards over two NABC sessions. Two
+    auctions lacked the dealer's opening pass, and one left an opponent's 1NT
+    uncircled; nothing else noticed those three. The fourth kept a pass the
+    player had crossed out, which only the two reads' disagreement flagged.
 - [ ] Derive the declarer when the sheet writes every pass.
   - Rationale: models.md `#validation` declines to derive it because passes
     usually go unwritten. With every pass written, the dealer, known from the
