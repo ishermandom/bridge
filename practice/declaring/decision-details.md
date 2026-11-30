@@ -217,6 +217,9 @@ way:
   (standard error 0.02, 400 deals), changing one deal in ten. A first 200 deals
   suggested 0.045; the next 200 showed none. It stays because robots that signal
   to each other should read each other, and it costs nothing measurable.
+- **More samples for the opening lead** didn't help: 120 layouts instead of 40
+  gained 0.005 tricks a deal (standard error 0.022, 200 deals), and would triple
+  the wait before every hand. Most of the lead's cost is the blindness itself.
 
 Known weaknesses, accepted for now:
 
