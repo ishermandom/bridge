@@ -19,7 +19,7 @@
 //   number).
 // - **Everything else**, discards included: the lowest card.
 //
-// The robots give these signals but don't read their partner's.
+// The robots read these signals from their partner too; see sampling.ts.
 
 import { Card, Rank, Seat, partnerOf, ranksOf } from "../model/cards";
 import {
@@ -39,7 +39,26 @@ const LOWEST_LEAD_HONOR: Rank = 11;
 const LOWEST_ENCOURAGING_HONOR: Rank = 12;
 
 /** The highest card a defender signals with; honors cost too much to spend. */
-const HIGHEST_SIGNAL_RANK: Rank = 9;
+export const HIGHEST_SIGNAL_RANK: Rank = 9;
+
+/** What a defender's first card in a side suit, following suit, signals. */
+export enum SignalKind {
+  /** On partner's lead: whether the defender likes the suit. */
+  Attitude,
+  /** On declarer's or dummy's lead: whether the defender holds an even number. */
+  Count,
+}
+
+/**
+ * Whether a defender holding `holding` in the suit, highest first, signals
+ * with a high spot card: for attitude, with the ace, king, or queen; for
+ * count, with an even number of cards.
+ */
+export function signalsHigh(kind: SignalKind, holding: readonly Rank[]) {
+  return kind === SignalKind.Attitude
+    ? holding[0] >= LOWEST_ENCOURAGING_HONOR
+    : holding.length % 2 === 0;
+}
 
 /**
  * The card to play from `tied`, a set of equally good cards in one suit, by
@@ -71,10 +90,8 @@ export function cardFromTies(
     return lowest;
   }
 
-  const isPartnersLead = trick[0].seat === partnerOf(seat);
-  const signalsHigh = isPartnersLead
-    ? holding[0] >= LOWEST_ENCOURAGING_HONOR
-    : holding.length % 2 === 0;
+  const kind =
+    trick[0].seat === partnerOf(seat) ? SignalKind.Attitude : SignalKind.Count;
   const highSpot = tied
     .filter((card) => card.rank <= HIGHEST_SIGNAL_RANK)
     .reduce<Card | undefined>(
@@ -82,7 +99,9 @@ export function cardFromTies(
         best === undefined || card.rank > best.rank ? card : best,
       undefined,
     );
-  return signalsHigh && highSpot !== undefined ? highSpot : lowest;
+  return signalsHigh(kind, holding) && highSpot !== undefined
+    ? highSpot
+    : lowest;
 }
 
 /**

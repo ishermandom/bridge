@@ -4,8 +4,8 @@
 // Imagining layouts from one defender's point of view.
 //
 // A defender knows its own cards, dummy's once dummy is down, every card
-// played, which suits each player has shown out of, and what the auction
-// showed. Everything else is unknown, and a sample deals the unknown cards to
+// played, which suits each player has shown out of, what the auction showed,
+// and what its partner's signals said. Everything else is unknown, and a sample deals the unknown cards to
 // the hidden hands consistently with all of that. The real deal is never
 // consulted beyond what the defender could see; this is what keeps the robots
 // from playing as if they could see through the backs of the cards.
@@ -33,7 +33,14 @@ import {
   suitLength,
   withCard,
 } from "../model/cards";
-import { Play, cardsPlayedBy, remainingHands, voidsShown } from "../model/play";
+import {
+  Play,
+  cardsPlayedBy,
+  remainingHands,
+  tricksOf,
+  voidsShown,
+} from "../model/play";
+import { HIGHEST_SIGNAL_RANK, SignalKind, signalsHigh } from "./carding";
 
 /** Everything one defender knows, and nothing it doesn't. */
 export interface DefenderView {
@@ -50,6 +57,17 @@ export interface DefenderView {
   readonly played: readonly Hand[];
   readonly voids: readonly ReadonlySet<Suit>[];
   readonly knowledge: readonly SeatKnowledge[];
+  readonly partnerSignals: readonly Signal[];
+}
+
+/**
+ * A signal the defender's partner gave: its first card in a side suit, a spot
+ * card played following suit to someone else's lead.
+ */
+interface Signal {
+  readonly suit: Suit;
+  readonly rank: Rank;
+  readonly kind: SignalKind;
 }
 
 export function defenderView(
@@ -85,13 +103,44 @@ export function defenderView(
     played,
     voids: voidsShown(play),
     knowledge,
+    partnerSignals: partnerSignals(play, seat),
   };
 }
 
-/** How strictly a sample must agree with what the auction showed. */
+/** The signals `seat`'s partner has given so far, as `Signal` describes. */
+function partnerSignals(play: Play, seat: Seat): Signal[] {
+  const partner = partnerOf(seat);
+  const signals: Signal[] = [];
+  const suitsPlayed = new Set<Suit>();
+  for (const trick of tricksOf(play)) {
+    const ledSuit = trick.cards[0].card.suit;
+    for (const [position, played] of trick.cards.entries()) {
+      const { suit, rank } = played.card;
+      if (played.seat !== partner || suitsPlayed.has(suit)) {
+        continue;
+      }
+      suitsPlayed.add(suit);
+      const isSignal =
+        position > 0 &&
+        suit === ledSuit &&
+        (suit as number) !== (play.contract.strain as number) &&
+        rank <= HIGHEST_SIGNAL_RANK;
+      if (isSignal) {
+        const kind =
+          trick.leader === seat ? SignalKind.Attitude : SignalKind.Count;
+        signals.push({ suit, rank, kind });
+      }
+    }
+  }
+  return signals;
+}
+
+/** How strictly a sample must agree with what the defender was told. */
 enum Strictness {
-  /** Everything the auction showed. */
+  /** Everything the auction showed, and partner's signals. */
   Full,
+  /** Everything the auction showed. */
+  WithoutSignals,
   /** The auction's suit lengths, honors, and balance, but not its points. */
   ShapeOnly,
   /** Nothing from the auction. */
@@ -119,8 +168,8 @@ const HIGH_CARD_POINT_SLACK = 2;
  * Voids shown in play always hold, since play proves them. The auction's
  * picture holds wherever enough such layouts turn up quickly; when it can't
  * be met (the bidder may have misdescribed a hand, or play may have
- * contradicted it), the remaining samples relax first the point range and
- * then the rest: suit lengths, honors, and balance.
+ * contradicted it), the remaining samples relax first partner's signals, then
+ * the point range, and then the rest: suit lengths, honors, and balance.
  */
 export function sampleLayouts(
   view: DefenderView,
@@ -131,6 +180,7 @@ export function sampleLayouts(
   const samples: Deal[] = [];
   for (const strictness of [
     Strictness.Full,
+    Strictness.WithoutSignals,
     Strictness.ShapeOnly,
     Strictness.PlayOnly,
   ]) {
@@ -141,9 +191,11 @@ export function sampleLayouts(
       attempt++
     ) {
       const layout = randomLayout(view, plan, random);
-      const isAcceptable = view.hiddenSeats.every((seat) =>
-        agreesWithAuction(view, seat, layout[seat], strictness),
-      );
+      const isAcceptable =
+        view.hiddenSeats.every((seat) =>
+          agreesWithAuction(view, seat, layout[seat], strictness),
+        ) &&
+        (strictness !== Strictness.Full || agreesWithSignals(view, layout));
       if (isAcceptable) {
         samples.push(layout);
       }
@@ -293,4 +345,25 @@ function meetsHonorRequirement(
     case HonorRequirement.TwoOfTopThree:
       return countFrom(QUEEN) >= 2;
   }
+}
+
+/**
+ * Whether partner's hand in `layout` agrees with each signal partner gave, by
+ * the rule partner signals with (see `signalsHigh`). A signal is high when the
+ * card wasn't partner's lowest spot card in the suit. With fewer than two spot
+ * cards partner couldn't have signalled either way, so nothing is read.
+ */
+function agreesWithSignals(view: DefenderView, layout: Deal): boolean {
+  const partner = partnerOf(view.seat);
+  return view.partnerSignals.every((signal) => {
+    const original =
+      layout[partner][signal.suit] | view.played[partner][signal.suit];
+    const holding = ranksOf(original);
+    const spots = holding.filter((rank) => rank <= HIGHEST_SIGNAL_RANK);
+    if (spots.length < 2) {
+      return true;
+    }
+    const wasHigh = signal.rank !== spots[spots.length - 1];
+    return wasHigh === signalsHigh(signal.kind, holding);
+  });
 }

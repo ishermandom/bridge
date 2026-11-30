@@ -203,6 +203,39 @@ describe("sampleLayouts", () => {
     }
   });
 
+  it("reads partner's high spot card on dummy's lead as an even count", () => {
+    let play = makePlay(CLUB_RUN_DEAL);
+    for (const [suit, rank] of [
+      [Suit.Hearts, "2"], // West
+      [Suit.Hearts, "A"], // North wins
+      [Suit.Hearts, "5"], // East
+      [Suit.Hearts, "9"], // South
+      [Suit.Spades, "A"], // North leads
+      [Suit.Spades, "7"], // East, high from 7654
+    ] as const) {
+      play = withCardPlayed(play, card(suit, rank));
+    }
+
+    const layouts = sampleLayouts(
+      defenderView(play, Seat.West, ALL_UNKNOWN),
+      20,
+      seededRandom(8),
+    );
+
+    // The 7 is a high signal only when East holds a lower spot card too; West
+    // holds the 3 and 2, so that means the 6, 5, or 4.
+    const playedSeven = hand("7...")[Suit.Spades];
+    const lowerSpots = hand("654...")[Suit.Spades];
+    const highSignalLayouts = layouts.filter(
+      (layout) => (layout[Seat.East][Suit.Spades] & lowerSpots) !== 0,
+    );
+    expect(highSignalLayouts.length).toBeGreaterThan(0);
+    for (const layout of highSignalLayouts) {
+      const eastSpades = layout[Seat.East][Suit.Spades] | playedSeven;
+      expect(suitLength(eastSpades) % 2).toBe(0);
+    }
+  });
+
   it("gives a balanced seat at most one doubleton", () => {
     const southIsBalanced: SeatKnowledge = {
       ...NO_KNOWLEDGE,
