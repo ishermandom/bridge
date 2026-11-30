@@ -105,7 +105,7 @@ export class Bidder {
       this.pending.set(id, { resolve, reject });
       this.post({ kind: "bid", id, request });
     });
-    return parseResponse(JSON.parse(json) as BidDealResponse);
+    return parseBidDealResponse(json);
   }
 
   private post(message: BidderWorkerRequest): void {
@@ -113,7 +113,12 @@ export class Bidder {
   }
 }
 
-function parseResponse(response: BidDealResponse): BiddingResult {
+/**
+ * The calls and knowledge in a reply from `browser_entry.bid_deal`, whose
+ * docstring shows the reply's shape.
+ */
+export function parseBidDealResponse(json: string): BiddingResult {
+  const response = JSON.parse(json) as BidDealResponse;
   const calls = response.calls.map((entry) => ({
     seat: seatFromLetter(entry.seat),
     call: parseCall(entry.call),

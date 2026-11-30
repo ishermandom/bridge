@@ -4,7 +4,7 @@
 // Dealing a board, having the robot bid all four hands, and turning the table
 // so whoever declares sits South, the player's seat.
 
-import { Bidder } from "../bidder/bidder";
+import type { Bidder } from "../bidder/bidder";
 import { SeatKnowledge } from "../bidder/types";
 import {
   AuctionCall,
@@ -56,7 +56,10 @@ export function dealFor(id: string): {
  * deal moves on to the next derived id, and the board carries the id it was
  * actually dealt from, so the same `id` always ends on the same board.
  */
-export async function dealBoard(bidder: Bidder, id: string): Promise<Board> {
+export async function dealBoard(
+  bidder: Pick<Bidder, "bid">,
+  id: string,
+): Promise<Board> {
   for (let attempt = 0; attempt < MAXIMUM_DEALS; attempt++) {
     const boardId = attempt === 0 ? id : derivedDealId(id, attempt);
     const { deal, dealer, vulnerability } = dealFor(boardId);
