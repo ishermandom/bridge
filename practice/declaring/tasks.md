@@ -20,3 +20,8 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` done · `[-]` droppe
 - [ ] **Smoke test at phone width** {#phone-smoke-test} — `scripts/smoke.mjs`
       plays at laptop size only; at phone width it would tap where it now
       clicks. Its first-hand lead timing also starts late and under-reports.
+- [ ] **Replay lines that read like a person's play** {#replay-line-order} —
+      among equally good cards, `playOutDoubleDummy` takes the first suit in
+      ♠♥♦♣ order, so a replay's declarer can cash winners in an order no one
+      would choose. Every line is still a correct best line.
+  - Note: one candidate is to prefer the suit the last trick was led in.
