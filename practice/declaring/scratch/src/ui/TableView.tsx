@@ -38,7 +38,9 @@ interface TableViewProps {
   readonly status: string | undefined;
 }
 
-const LAST_TRICK_ORDER = [Seat.West, Seat.North, Seat.East, Seat.South];
+/** The last trick's seats in reading order; the stylesheet places each one
+ * where its seat sits at the table. */
+const LAST_TRICK_SEATS = [Seat.North, Seat.West, Seat.East, Seat.South];
 
 /** The suits from left to right: trumps first, then the rest as usual. */
 function suitOrderFor(strain: Strain): readonly Suit[] {
@@ -121,16 +123,17 @@ export function TableView({
       {previousTrick.length === 4 && (
         <div className="last-trick" aria-label="Last trick">
           <div className="last-trick-label">Last trick</div>
-          {LAST_TRICK_ORDER.map((seat) => {
+          {LAST_TRICK_SEATS.map((seat) => {
             const played = previousTrick.find((entry) => entry.seat === seat);
+            const seatName = SEAT_NAMES[seat];
             return (
               <div
                 key={seat}
-                className={`last-trick-card ${
+                title={seatName}
+                className={`last-trick-card last-trick-${seatName.toLowerCase()} ${
                   previousTrickWinner === seat ? "won" : ""
                 } ${previousTrick[0].seat === seat ? "led" : ""}`}
               >
-                <span className="last-trick-seat">{SEAT_NAMES[seat][0]}</span>
                 {played && <CardText card={played.card} />}
               </div>
             );

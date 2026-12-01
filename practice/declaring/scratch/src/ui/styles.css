@@ -372,9 +372,15 @@ h1 {
   grid-area: last;
   align-self: start;
   justify-self: start;
+  /* Each card sits where its seat does at the table. */
   display: grid;
-  grid-template-columns: auto auto;
-  gap: 2px 10px;
+  grid-template-areas:
+    "label label label"
+    ". north ."
+    "west . east"
+    ". south .";
+  justify-items: center;
+  gap: 2px 4px;
   padding: 8px 10px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.92);
@@ -384,16 +390,24 @@ h1 {
 }
 
 .last-trick-label {
-  grid-column: 1 / -1;
+  grid-area: label;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #6b716c;
 }
 
-.last-trick-seat {
-  color: #6b716c;
-  margin-right: 4px;
+.last-trick-north {
+  grid-area: north;
+}
+.last-trick-west {
+  grid-area: west;
+}
+.last-trick-east {
+  grid-area: east;
+}
+.last-trick-south {
+  grid-area: south;
 }
 
 .last-trick-card.led {
