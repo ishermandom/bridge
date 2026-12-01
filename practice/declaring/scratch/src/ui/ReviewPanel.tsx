@@ -138,8 +138,9 @@ export function ReviewPanel({ play, review }: ReviewPanelProps) {
       <p className="cost-meaning">
         {focused === undefined ? (
           <span className="muted">
-            Underlined: led. Bold: won the trick. Red: cost its side tricks
-            against best play; point at or tap one to see a better card.
+            Underlined: led. Ringed in gold: won the trick. Red: cost its
+            side tricks against best play; point at or tap one to see a better
+            card.
           </span>
         ) : (
           costExplanation(focused)

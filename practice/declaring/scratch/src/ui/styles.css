@@ -401,8 +401,11 @@ h1 {
   text-underline-offset: 3px;
 }
 
+/* The card that won is ringed in gold, as the winner is in the trick. */
 .last-trick-card.won {
-  font-weight: 700;
+  outline: 2px solid var(--winner);
+  outline-offset: 1px;
+  border-radius: 3px;
 }
 
 /* On the light card, spades stay dark in either color scheme. */
@@ -636,7 +639,8 @@ button.primary {
 }
 
 .trick-record td.won {
-  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--winner);
+  border-radius: 4px;
 }
 
 .trick-record td.costly {
