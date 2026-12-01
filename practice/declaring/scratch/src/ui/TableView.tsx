@@ -4,6 +4,7 @@
 // The table from the declarer's chair: dummy across, the defenders to either
 // side, the trick in the middle, and the last trick in a corner.
 
+import type { ReactNode } from "react";
 import { Strain } from "../model/auction";
 import {
   Card,
@@ -24,6 +25,11 @@ interface TableViewProps {
   readonly strain: Strain;
   /** Which seats' cards are shown face up, indexed by seat. */
   readonly faceUp: readonly boolean[];
+  /**
+   * During a replay of best play, its controls, shown in a strip along the
+   * table's foot; undefined while the table shows the hand itself.
+   */
+  readonly replayControls: ReactNode | undefined;
   /** The cards shown in the middle: the trick in progress, or the last one. */
   readonly trick: readonly PlayedCard[];
   /** The winner of `trick` once it is complete. */
@@ -55,6 +61,7 @@ export function TableView({
   hands,
   strain,
   faceUp,
+  replayControls,
   trick,
   trickWinner,
   previousTrick,
@@ -99,7 +106,7 @@ export function TableView({
   };
 
   return (
-    <div className="table">
+    <div className={`table ${replayControls ? "table-replay" : ""}`}>
       {handAt(Seat.North, "row")}
       {handAt(Seat.West, "column")}
       <div className="trick-area">
@@ -140,6 +147,7 @@ export function TableView({
           })}
         </div>
       )}
+      {replayControls && <div className="replay-strip">{replayControls}</div>}
     </div>
   );
 }

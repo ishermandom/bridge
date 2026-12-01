@@ -178,9 +178,7 @@ h1 {
 }
 
 .hand-row .hand-suit {
-  width: calc(
-    var(--card-width) + (var(--slot-cards) - 1) * var(--card-strip)
-  );
+  width: calc(var(--card-width) + (var(--slot-cards) - 1) * var(--card-strip));
 }
 
 .hand-row .hand-suit .card + .card {
@@ -318,9 +316,11 @@ h1 {
   color: var(--clubs);
 }
 
-/* Colored suit text outside a card face needs contrast against the panel. */
+/* Colored suit text outside a card face needs contrast against the panel, and
+   against the replay's strip, which shares the panel's background. */
 @media (prefers-color-scheme: dark) {
-  .side-panel .suit-S {
+  .side-panel .suit-S,
+  .replay-strip .suit-S {
     color: #e6e9e7;
   }
 }
@@ -666,6 +666,56 @@ button.primary {
   background: rgba(198, 40, 40, 0.3);
 }
 
+/* ---- Showing why a card was costly ---- */
+
+/* During a replay, its controls take a strip along the table's foot. */
+.table.table-replay {
+  grid-template-rows: auto 300px auto auto;
+  grid-template-areas:
+    "last north ."
+    "west trick east"
+    ". south ."
+    "replay replay replay";
+}
+
+.replay-strip {
+  grid-area: replay;
+  justify-self: center;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--panel-background);
+  color: var(--text);
+}
+
+.why-replay {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.why-replay p {
+  margin: 0;
+}
+
+.why-replay-lines,
+.why-replay-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.why-replay-lines button.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.why-replay-position {
+  color: var(--muted-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .cost {
   color: var(--costly);
   font-size: 11px;
@@ -733,6 +783,11 @@ h1 .tagline {
   .card.playable:hover {
     transform: none;
   }
+
+  /* A touch screen has no arrow keys to step a replay with. */
+  .why-replay-keys {
+    display: none;
+  }
 }
 
 /* ---- Phones ----
@@ -774,7 +829,9 @@ h1 .tagline {
     padding: 10px 4px;
   }
 
-  .table:has(.hand-diagram) {
+  /* After play, the defenders' hands take the trick's place, unless a
+     replay needs the trick. */
+  .table:has(.hand-diagram):not(.table-replay) {
     grid-template-columns: 1fr 1fr;
     grid-template-areas:
       "north north"
@@ -783,8 +840,18 @@ h1 .tagline {
       "last last";
   }
 
-  .table:has(.hand-diagram) .trick-area {
+  .table:has(.hand-diagram):not(.table-replay) .trick-area {
     display: none;
+  }
+
+  .table.table-replay {
+    grid-template-rows: auto auto auto auto auto;
+    grid-template-areas:
+      "north north north"
+      "west trick east"
+      "south south south"
+      "last last last"
+      "replay replay replay";
   }
 
   .seat-label {

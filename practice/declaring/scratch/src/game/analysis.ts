@@ -2,10 +2,21 @@
 // SPDX-License-Identifier: MIT
 
 // Double-dummy questions about the real deal: what the contract makes with
-// best play, whether a claim holds, and which plays cost a trick.
+// best play, whether a claim holds, which plays cost a trick, and how best play
+// goes from any point.
 
-import { Card, Seat, areSameSide, sameCard } from "../model/cards";
-import { Play, nextToPlay, tricksRemaining } from "../model/play";
+import { Card, SUITS, Seat, areSameSide, sameCard } from "../model/cards";
+import {
+  Play,
+  isComplete,
+  legalCards,
+  nextToPlay,
+  remainingHands,
+  tricksRemaining,
+  withCardPlayed,
+} from "../model/play";
+import { cardFromTies } from "../robots/carding";
+import { equivalentGroups } from "../robots/defender";
 import { actualPosition } from "../solver/positions";
 import { Solver } from "../solver/types";
 import { DoubleDummyTable } from "../solver/types";
@@ -84,4 +95,44 @@ export async function reviewHand(
     doubleDummyTricks: 13 - defenseBest,
     verdicts,
   };
+}
+
+/**
+ * `play` played out to the last card with best play by all four seats, each
+ * card keeping its side's double-dummy total. Among equally good cards the
+ * line takes the first suit in the usual order, spades first, and then the
+ * card the robot defenders would, so it reads like ordinary play: leading the
+ * king from KQJ rather than the jack.
+ */
+export async function playOutDoubleDummy(
+  play: Play,
+  solver: Solver,
+): Promise<Play> {
+  let line = play;
+  while (!isComplete(line)) {
+    const seat = nextToPlay(line);
+    if (seat === undefined) {
+      throw new Error("An incomplete play has no seat to move");
+    }
+    const results = await solver.solve(actualPosition(line));
+    const best = Math.max(...results.map((result) => result.tricks));
+    const tied = results
+      .filter((result) => result.tricks === best)
+      .map((result) => result.card);
+    const suit = SUITS.find((candidate) =>
+      tied.some((card) => card.suit === candidate),
+    );
+    const groups = equivalentGroups(
+      remainingHands(line),
+      seat,
+      legalCards(line),
+    );
+    const card = cardFromTies(
+      line,
+      tied.filter((tiedCard) => tiedCard.suit === suit),
+      groups,
+    );
+    line = withCardPlayed(line, card);
+  }
+  return line;
 }

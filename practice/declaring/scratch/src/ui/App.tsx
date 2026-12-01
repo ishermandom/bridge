@@ -6,7 +6,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bidder } from "../bidder/bidder";
-import { HandReview, declarerMaximum, reviewHand } from "../game/analysis";
+import {
+  HandReview,
+  declarerMaximum,
+  playOutDoubleDummy,
+  reviewHand,
+} from "../game/analysis";
 import { Board, dealBoard } from "../game/boards";
 import { defenseSeed, newDealId, seededRandom } from "../game/seeds";
 import {
@@ -39,6 +44,13 @@ import { Credits } from "./Credits";
 import { dealIdFromUrl, dealLink, showDealInUrl } from "./dealLinks";
 import { ReviewPanel } from "./ReviewPanel";
 import { TableView } from "./TableView";
+import {
+  Replay,
+  ReplayLine,
+  WhyReplayControls,
+  replayPosition,
+  steppedReplay,
+} from "./WhyReplay";
 
 /** How long a robot's card takes at least, so the player sees it land. */
 const ROBOT_PLAY_DELAY_MS = 450;
@@ -98,6 +110,9 @@ export default function App() {
   const { pool, bidder } = getServices();
   const [game, setGame] = useState<Game>();
   const [review, setReview] = useState<HandReview>();
+  const [replay, setReplay] = useState<Replay>();
+  // Lines already worked out for this hand, by the costly card's index.
+  const replayLines = useRef(new Map<number, Record<ReplayLine, Play>>());
   const [error, setError] = useState<string>();
   const [claimMessage, setClaimMessage] = useState<string>();
   const [thinkingSeat, setThinkingSeat] = useState<Seat>();
@@ -120,6 +135,8 @@ export default function App() {
     async (id: string | undefined, entry: "push" | "replace" | "none") => {
       setGame(undefined);
       setReview(undefined);
+      setReplay(undefined);
+      replayLines.current.clear();
       setClaimMessage(undefined);
       let promise: Promise<Board>;
       if (id !== undefined) {
@@ -268,6 +285,28 @@ export default function App() {
     };
   }, [game?.outcome, game?.play, pool]);
 
+  // During a replay, the arrow keys step through it and Escape ends it.
+  const isReplaying = replay !== undefined;
+  useEffect(() => {
+    if (!isReplaying) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "ArrowRight") {
+        setReplay((current) => current && steppedReplay(current, 1));
+      } else if (event.key === "ArrowLeft") {
+        setReplay((current) => current && steppedReplay(current, -1));
+      } else if (event.key === "Escape") {
+        setReplay(undefined);
+      } else {
+        return;
+      }
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isReplaying]);
+
   if (error !== undefined) {
     return (
       <main className="page">
@@ -340,12 +379,56 @@ export default function App() {
 
   const onReplay = () => {
     setReview(undefined);
+    setReplay(undefined);
+    replayLines.current.clear();
     setClaimMessage(undefined);
     setGame(newGame(board));
   };
 
-  const shownTrick = trickToShow(play);
-  const completedTricks = tricksOf(play).filter(
+  // Shows why the card at `playIndex` cost tricks, working out both lines
+  // the first time.
+  const onShowWhy = (playIndex: number) => {
+    const verdict = review?.verdicts[playIndex];
+    if (verdict?.betterCard === undefined) {
+      return;
+    }
+    const cached = replayLines.current.get(playIndex);
+    setReplay({ playIndex, line: ReplayLine.Played, step: 0, lines: cached });
+    // On a phone the record sits below the table, which the replay plays on.
+    document
+      .querySelector(".table")
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (cached !== undefined) {
+      return;
+    }
+    const before = { ...play, plays: play.plays.slice(0, playIndex) };
+    Promise.all([
+      playOutDoubleDummy(withCardPlayed(before, verdict.card), pool),
+      playOutDoubleDummy(withCardPlayed(before, verdict.betterCard), pool),
+    ])
+      .then(([played, better]) => {
+        const lines = {
+          [ReplayLine.Played]: played,
+          [ReplayLine.Better]: better,
+        };
+        replayLines.current.set(playIndex, lines);
+        setReplay((current) =>
+          current?.playIndex === playIndex ? { ...current, lines } : current,
+        );
+      })
+      .catch((failure: unknown) =>
+        setError(`The replay failed: ${String(failure)}`),
+      );
+  };
+
+  // During a replay the table shows the replay's position; otherwise, the
+  // hand as played.
+  const replayed =
+    replay === undefined ? undefined : replayPosition(play, replay);
+  const shownPlay = replayed ?? play;
+
+  const shownTrick = trickToShow(shownPlay);
+  const completedTricks = tricksOf(shownPlay).filter(
     (trick) => trick.winner !== undefined,
   );
   const shownWinner =
@@ -353,11 +436,16 @@ export default function App() {
   // The trick before the one in the middle: the last completed trick while
   // a new one is under way, or the one before that between tricks.
   const previousTrick =
-    currentTrickCards(play).length > 0
+    currentTrickCards(shownPlay).length > 0
       ? completedTricks.at(-1)
       : completedTricks.at(-2);
   const isDummyDown = play.plays.length > 0;
-  const hands = outcome === undefined ? remainingHands(play) : play.deal;
+  const hands =
+    replayed !== undefined
+      ? remainingHands(replayed)
+      : outcome === undefined
+        ? remainingHands(play)
+        : play.deal;
   const faceUp =
     outcome === undefined
       ? [isDummyDown, false, true, false]
@@ -371,13 +459,31 @@ export default function App() {
           hands={hands}
           strain={board.contract.strain}
           faceUp={faceUp}
-          trick={outcome?.kind === "claimed" ? [] : shownTrick}
+          replayControls={
+            replay !== undefined &&
+            review !== undefined && (
+              <WhyReplayControls
+                play={play}
+                verdict={review.verdicts[replay.playIndex]}
+                replay={replay}
+                onChange={setReplay}
+                onClose={() => setReplay(undefined)}
+              />
+            )
+          }
+          trick={
+            outcome?.kind === "claimed" && replayed === undefined
+              ? []
+              : shownTrick
+          }
           trickWinner={shownWinner}
           previousTrick={
-            outcome === undefined ? (previousTrick?.cards ?? []) : []
+            outcome === undefined || replayed !== undefined
+              ? (previousTrick?.cards ?? [])
+              : []
           }
           previousTrickWinner={previousTrick?.winner}
-          toMove={toMove}
+          toMove={replayed !== undefined ? nextToPlay(replayed) : toMove}
           playable={isPlayerTurn ? legalCards(play) : []}
           onPlay={onPlay}
           status={
@@ -411,7 +517,12 @@ export default function App() {
                 </button>
                 <button onClick={onReplay}>Replay this deal</button>
               </div>
-              <ReviewPanel play={play} review={review} />
+              <ReviewPanel
+                play={play}
+                review={review}
+                replayedIndex={replay?.playIndex}
+                onShowWhy={onShowWhy}
+              />
             </>
           )}
         </aside>
@@ -606,8 +717,7 @@ function ResultSummary({
   return (
     <section className={`result ${score >= 0 ? "result-made" : "result-down"}`}>
       <div className="result-line">
-        <ContractText contract={board.contract} /> {resultText}: {tricks}{" "}
-        tricks
+        <ContractText contract={board.contract} /> {resultText}: {tricks} tricks
       </div>
       <div className="result-score">
         {score > 0 ? "+" : ""}

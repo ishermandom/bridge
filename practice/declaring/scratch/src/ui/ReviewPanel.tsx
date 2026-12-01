@@ -3,8 +3,9 @@
 
 // The after-hand review: the result, what best play would have made, the
 // double-dummy table, and a trick-by-trick record marking every card that cost
-// a trick. Pointing at or tapping such a card names one that would have done
-// better, on a line under the record.
+// a trick. Pointing at such a card names one that would have done better, on a
+// line under the record, and clicking or tapping it opens a replay on the table
+// of best play from there.
 
 import { useState } from "react";
 import { STRAIN_SYMBOLS, Strain } from "../model/auction";
@@ -23,6 +24,10 @@ interface ReviewPanelProps {
   readonly play: Play;
   /** Undefined while the solver is still working through the hand. */
   readonly review: HandReview | undefined;
+  /** The index among the hand's plays of the card being replayed, if any. */
+  readonly replayedIndex: number | undefined;
+  /** Opens the replay for the card at `playIndex` among the hand's plays. */
+  readonly onShowWhy: (playIndex: number) => void;
 }
 
 const TABLE_STRAINS = [
@@ -35,7 +40,12 @@ const TABLE_STRAINS = [
 const TABLE_SEATS = [Seat.North, Seat.South, Seat.East, Seat.West];
 const TRICK_COLUMNS = [Seat.West, Seat.North, Seat.East, Seat.South];
 
-export function ReviewPanel({ play, review }: ReviewPanelProps) {
+export function ReviewPanel({
+  play,
+  review,
+  replayedIndex,
+  onShowWhy,
+}: ReviewPanelProps) {
   const [focused, setFocused] = useState<PlayVerdict>();
   if (review === undefined) {
     return <p className="muted">Analyzing the hand double dummy…</p>;
@@ -108,13 +118,15 @@ export function ReviewPanel({ play, review }: ReviewPanelProps) {
                 if (position < 0) {
                   return <td key={seat} />;
                 }
-                const verdict = review.verdicts[trickIndex * 4 + position];
+                const playIndex = trickIndex * 4 + position;
+                const verdict = review.verdicts[playIndex];
                 const isCostly = verdict.cost > 0;
+                const isReplayed = replayedIndex === playIndex;
                 const classes = [
                   position === 0 ? "led" : "",
                   trick.winner === seat ? "won" : "",
                   isCostly ? "costly" : "",
-                  verdict === focused ? "focused" : "",
+                  verdict === focused || isReplayed ? "focused" : "",
                 ].join(" ");
                 const focus = () => setFocused(isCostly ? verdict : undefined);
                 return (
@@ -122,7 +134,7 @@ export function ReviewPanel({ play, review }: ReviewPanelProps) {
                     key={seat}
                     className={classes}
                     onMouseEnter={focus}
-                    onClick={focus}
+                    onClick={isCostly ? () => onShowWhy(playIndex) : undefined}
                   >
                     <CardText card={verdict.card} />
                     {verdict.cost > 0 && (
@@ -138,9 +150,9 @@ export function ReviewPanel({ play, review }: ReviewPanelProps) {
       <p className="cost-meaning">
         {focused === undefined ? (
           <span className="muted">
-            Underlined: led. Ringed in gold: won the trick. Red: cost its
-            side tricks against best play; point at or tap one to see a better
-            card.
+            Underlined: led. Ringed in gold: won the trick. Red: cost its side
+            tricks against best play; point at one to see a better card, and
+            click or tap it to see why.
           </span>
         ) : (
           costExplanation(focused)

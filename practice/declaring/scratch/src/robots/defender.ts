@@ -76,7 +76,7 @@ export async function chooseDefenderCard(
  * possible layout: same suit, with every card ranked between them either in
  * the defender's own hand or already played. Each group is highest first.
  */
-function equivalentGroups(
+export function equivalentGroups(
   remaining: Deal,
   seat: Seat,
   legal: readonly Card[],

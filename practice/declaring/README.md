@@ -5,7 +5,8 @@ Live at <https://ishermandom.github.io/bridge/trickery/>.
 Practice declarer play in the browser. Robots bid all four hands and turn the
 table so you declare from South; robot defenders then play against you, and
 after each hand a double-dummy review shows what best play would have made and
-which cards cost tricks.
+which cards cost tricks. Click a costly card to see why: the table replays best
+play from there, after that card and after a better one, a card at a time.
 
 Everything runs in your browser: a rule-based SAYC bidder (Python, run with
 Pyodide) and Bo Haglund's double-dummy solver (compiled to WebAssembly), each in
