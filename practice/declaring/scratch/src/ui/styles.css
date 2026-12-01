@@ -21,6 +21,7 @@
   --hearts: #d0021b;
   --diamonds: #e07b00;
   --clubs: #1f7a32;
+  --card-width: 62px;
   font-family:
     system-ui,
     -apple-system,
@@ -77,6 +78,8 @@ h1 {
 .table {
   flex: 1 1 auto;
   min-width: 820px;
+  /* The hand rows size their cards to the table's width. */
+  container-type: inline-size;
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr) 170px;
   grid-template-rows: auto 300px auto;
@@ -148,9 +151,21 @@ h1 {
     0 0 18px rgba(242, 194, 48, 0.35);
 }
 
+/* A face-up row gives each suit a slot as wide as the longer of the two rows'
+   holdings (see HandView), so dummy's suits line up with the declarer's. Each
+   overlapped card shows a strip of itself, which narrows when the slots would
+   otherwise run into the last-trick box: the row may use the table's width
+   less that box and some clearance at either side, 2 × 111px. The strip stops
+   narrowing where a 10 would no longer read. */
 .hand-row {
   flex-direction: row;
   gap: 10px;
+  --card-strip: clamp(
+    26px,
+    (100cqw - 220px - var(--suit-slots) * (var(--card-width) + 10px)) /
+      var(--overlapped-cards),
+    32px
+  );
 }
 
 .hand-column {
@@ -162,8 +177,14 @@ h1 {
   display: flex;
 }
 
+.hand-row .hand-suit {
+  width: calc(
+    var(--card-width) + (var(--slot-cards) - 1) * var(--card-strip)
+  );
+}
+
 .hand-row .hand-suit .card + .card {
-  margin-left: -30px;
+  margin-left: calc(var(--card-strip) - var(--card-width));
 }
 
 /* A defender's hand shown face up after play: a hand diagram, one line of
@@ -217,7 +238,7 @@ h1 {
 .card {
   box-sizing: border-box;
   position: relative;
-  width: 62px;
+  width: var(--card-width);
   height: 88px;
   flex: none;
   padding: 4px 5px;
@@ -699,10 +720,14 @@ h1 .tagline {
 /* ---- Phones ----
    Large screens are the main target; this layout is for trying the site on a
    phone held upright. The panel follows the table, cards shrink so a 13-card
-   hand fits across (wrapping by suit on narrower phones), the defenders'
-   face-down hands shrink to their names beside the trick, and after play their
-   hand diagrams take the trick's place. */
+   hand fits across (wrapping by suit when the two rows' lined-up suits need
+   more room), the defenders' face-down hands shrink to their names beside the
+   trick, and after play their hand diagrams take the trick's place. */
 @media (max-width: 760px) {
+  :root {
+    --card-width: 42px;
+  }
+
   .page {
     padding: 12px 8px 32px;
   }
@@ -750,7 +775,8 @@ h1 .tagline {
   }
 
   /* Thirteen cards in four suits come to 4 × 42 + 9 × 20 + 3 × 4 = 360px,
-     which fits a 390px phone. */
+     which fits a 390px phone. When the aligned slots come to more, both rows
+     wrap at the same suit, since their slots are the same widths. */
   .hand {
     min-height: 70px;
     padding: 2px;
@@ -760,10 +786,7 @@ h1 .tagline {
     flex-wrap: wrap;
     justify-content: center;
     gap: 4px;
-  }
-
-  .hand-row .hand-suit .card + .card {
-    margin-left: -22px;
+    --card-strip: 20px;
   }
 
   .hand-hidden.hand-row .card + .card {
@@ -781,7 +804,6 @@ h1 .tagline {
   }
 
   .card {
-    width: 42px;
     height: 62px;
     padding: 3px;
     border-radius: 5px;

@@ -18,6 +18,5 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` done · `[-]` droppe
   - Open question: whether either is wanted. The owner picked the phone layout
     instead (2026-11-30).
 - [ ] **Smoke test at phone width** {#phone-smoke-test} — `scripts/smoke.mjs`
-      plays at laptop size only. At phone width it would need to tap each card's
-      visible strip, since the next card covers its center. Its first-hand lead
-      timing also starts late and under-reports.
+      plays at laptop size only; at phone width it would tap where it now
+      clicks. Its first-hand lead timing also starts late and under-reports.

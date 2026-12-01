@@ -4,13 +4,24 @@
 // The table from the declarer's chair: dummy across, the defenders to either
 // side, the trick in the middle, and the last trick in a corner.
 
-import { Card, Hand, SEAT_NAMES, Seat } from "../model/cards";
+import { Strain } from "../model/auction";
+import {
+  Card,
+  Hand,
+  SEAT_NAMES,
+  SUITS,
+  Seat,
+  Suit,
+  suitLength,
+} from "../model/cards";
 import { PlayedCard } from "../model/play";
 import { CardFace, CardText } from "./CardFace";
 import { HandView } from "./HandView";
 
 interface TableViewProps {
   readonly hands: readonly Hand[];
+  /** The contract's strain, whose trumps go first in every hand. */
+  readonly strain: Strain;
   /** Which seats' cards are shown face up, indexed by seat. */
   readonly faceUp: readonly boolean[];
   /** The cards shown in the middle: the trick in progress, or the last one. */
@@ -29,8 +40,18 @@ interface TableViewProps {
 
 const LAST_TRICK_ORDER = [Seat.West, Seat.North, Seat.East, Seat.South];
 
+/** The suits from left to right: trumps first, then the rest as usual. */
+function suitOrderFor(strain: Strain): readonly Suit[] {
+  if (strain === Strain.NoTrump) {
+    return SUITS;
+  }
+  const trumps = strain as number as Suit;
+  return [trumps, ...SUITS.filter((suit) => suit !== trumps)];
+}
+
 export function TableView({
   hands,
+  strain,
   faceUp,
   trick,
   trickWinner,
@@ -41,6 +62,14 @@ export function TableView({
   onPlay,
   status,
 }: TableViewProps) {
+  const suitOrder = suitOrderFor(strain);
+  // Each suit's place in the two rows is as wide as the longer face-up
+  // holding, so the suits line up across the table. Dummy counts only once
+  // it's face up, or the gaps would show its shape early.
+  const faceUpRows = [Seat.North, Seat.South].filter((seat) => faceUp[seat]);
+  const suitSlots = SUITS.map((suit) =>
+    Math.max(0, ...faceUpRows.map((seat) => suitLength(hands[seat][suit]))),
+  );
   const handAt = (seat: Seat, layout: "row" | "column") => {
     const isPlayersTurn = toMove === seat && playable.length > 0;
     return (
@@ -60,6 +89,8 @@ export function TableView({
           playable={toMove === seat ? playable : []}
           onPlay={onPlay}
           layout={layout}
+          suitOrder={suitOrder}
+          suitSlots={suitSlots}
         />
       </div>
     );

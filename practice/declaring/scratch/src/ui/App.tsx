@@ -363,6 +363,7 @@ export default function App() {
       <div className="layout">
         <TableView
           hands={hands}
+          strain={board.contract.strain}
           faceUp={faceUp}
           trick={outcome?.kind === "claimed" ? [] : shownTrick}
           trickWinner={shownWinner}
