@@ -636,6 +636,19 @@ button.primary {
   font-size: 16px;
 }
 
+.dd-table caption {
+  color: var(--muted-text);
+  font-size: 12px;
+  text-align: left;
+}
+
+/* The cell for the contract being reviewed, by its declarer. */
+.dd-table td.dd-contract {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 4px;
+  font-weight: 600;
+}
+
 .trick-record th {
   font-size: 12px;
   color: var(--muted-text);

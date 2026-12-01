@@ -14,13 +14,7 @@ import {
 } from "../game/analysis";
 import { Board, dealBoard } from "../game/boards";
 import { defenseSeed, newDealId, seededRandom } from "../game/seeds";
-import {
-  Contract,
-  STRAIN_SYMBOLS,
-  Vulnerability,
-  isVulnerable,
-  strainLetter,
-} from "../model/auction";
+import { Vulnerability, isVulnerable } from "../model/auction";
 import { Card, SEAT_NAMES, Seat, isNorthSouth } from "../model/cards";
 import {
   Play,
@@ -40,6 +34,7 @@ import { duplicateScore } from "../model/scoring";
 import { chooseDefenderCard } from "../robots/defender";
 import { SolverPool } from "../solver/solverPool";
 import { AuctionView } from "./AuctionView";
+import { ContractText } from "./ContractText";
 import { Credits } from "./Credits";
 import { dealIdFromUrl, dealLink, showDealInUrl } from "./dealLinks";
 import { ReviewPanel } from "./ReviewPanel";
@@ -561,19 +556,6 @@ function vulnerabilityText(vulnerability: Vulnerability): string {
     case Vulnerability.Both:
       return "Both vulnerable";
   }
-}
-
-/** A contract such as 4♠X, with the strain's symbol in its suit's color. */
-function ContractText({ contract }: { readonly contract: Contract }) {
-  return (
-    <>
-      {contract.level}
-      <span className={`suit-${strainLetter(contract.strain)}`}>
-        {STRAIN_SYMBOLS[contract.strain]}
-      </span>
-      {contract.doubling}
-    </>
-  );
 }
 
 function ContractSummary({ game }: { readonly game: Game }) {

@@ -1,8 +1,8 @@
 // Copyright 2026 Ilya Sherman (ishermandom@)
 // SPDX-License-Identifier: MIT
 
-// The after-hand review: the result, what best play would have made, the
-// double-dummy table, and a trick-by-trick record marking every card that cost
+// The after-hand review: what best play would have made, the contracts each
+// seat makes double dummy, and a trick-by-trick record marking every card that cost
 // a trick. Pointing at such a card names one that would have done better, on a
 // line under the record, and clicking or tapping it opens a replay on the table
 // of best play from there.
@@ -19,6 +19,7 @@ import {
 import { Play, tricksOf } from "../model/play";
 import { HandReview, PlayVerdict } from "../game/analysis";
 import { CardText } from "./CardFace";
+import { ContractText } from "./ContractText";
 
 interface ReviewPanelProps {
   readonly play: Play;
@@ -63,8 +64,11 @@ export function ReviewPanel({
   return (
     <div className="review">
       <p>
-        Double dummy, this contract takes{" "}
-        <strong>{review.doubleDummyTricks}</strong> tricks.{" "}
+        Double dummy, <ContractText contract={play.contract} />{" "}
+        <strong>
+          {doubleDummyResult(review.doubleDummyTricks, play.contract.level + 6)}
+        </strong>
+        : {plural(review.doubleDummyTricks, "trick")}.{" "}
         {yourCost === 0
           ? "You never cost a trick."
           : `Your plays cost ${plural(yourCost, "trick")} in all.`}{" "}
@@ -73,6 +77,7 @@ export function ReviewPanel({
       </p>
 
       <table className="dd-table">
+        <caption>Makeable contracts</caption>
         <thead>
           <tr>
             <th />
@@ -87,9 +92,26 @@ export function ReviewPanel({
           {TABLE_SEATS.map((seat) => (
             <tr key={seat}>
               <th>{SEAT_NAMES[seat][0]}</th>
-              {TABLE_STRAINS.map((strain) => (
-                <td key={strain}>{review.table[strain][seat]}</td>
-              ))}
+              {TABLE_STRAINS.map((strain) => {
+                const tricks = review.table[strain][seat];
+                const isThisContract =
+                  strain === play.contract.strain && seat === declarer;
+                // A hand record's notation: the highest level that makes, or a
+                // dash when the seat can't take even seven tricks.
+                return (
+                  <td
+                    key={strain}
+                    className={isThisContract ? "dd-contract" : undefined}
+                    title={`${SEAT_NAMES[seat]} takes ${plural(tricks, "trick")}`}
+                  >
+                    {tricks >= 7 ? (
+                      tricks - 6
+                    ) : (
+                      <span className="muted">–</span>
+                    )}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
@@ -184,6 +206,15 @@ function costExplanation(verdict: PlayVerdict): string {
 
 function strainClass(strain: Strain): string {
   return `suit-${["S", "H", "D", "C", "N"][strain]}`;
+}
+
+/** How a contract fares, such as "makes with 1 overtrick" or "goes down 2". */
+function doubleDummyResult(tricks: number, needed: number): string {
+  if (tricks === needed) return "makes exactly";
+  if (tricks > needed) {
+    return `makes with ${plural(tricks - needed, "overtrick")}`;
+  }
+  return `goes down ${needed - tricks}`;
 }
 
 function plural(count: number, noun: string): string {
