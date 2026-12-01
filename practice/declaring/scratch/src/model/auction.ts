@@ -146,7 +146,7 @@ export function openingLeader(contract: Contract): Seat {
   return leftOf(contract.declarer);
 }
 
-/** A contract for display, such as `4♠X`. */
-export function formatContract(contract: Contract): string {
-  return `${contract.level}${STRAIN_SYMBOLS[contract.strain]}${contract.doubling}`;
+/** The letter that names a strain, such as `H` for hearts and `N` for notrump. */
+export function strainLetter(strain: Strain): string {
+  return STRAIN_LETTERS[strain];
 }

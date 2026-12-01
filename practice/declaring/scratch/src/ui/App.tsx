@@ -9,7 +9,13 @@ import { Bidder } from "../bidder/bidder";
 import { HandReview, declarerMaximum, reviewHand } from "../game/analysis";
 import { Board, dealBoard } from "../game/boards";
 import { defenseSeed, newDealId, seededRandom } from "../game/seeds";
-import { Vulnerability, formatContract, isVulnerable } from "../model/auction";
+import {
+  Contract,
+  STRAIN_SYMBOLS,
+  Vulnerability,
+  isVulnerable,
+  strainLetter,
+} from "../model/auction";
 import { Card, SEAT_NAMES, Seat, isNorthSouth } from "../model/cards";
 import {
   Play,
@@ -446,13 +452,26 @@ function vulnerabilityText(vulnerability: Vulnerability): string {
   }
 }
 
+/** A contract such as 4♠X, with the strain's symbol in its suit's color. */
+function ContractText({ contract }: { readonly contract: Contract }) {
+  return (
+    <>
+      {contract.level}
+      <span className={`suit-${strainLetter(contract.strain)}`}>
+        {STRAIN_SYMBOLS[contract.strain]}
+      </span>
+      {contract.doubling}
+    </>
+  );
+}
+
 function ContractSummary({ game }: { readonly game: Game }) {
   const { board, play } = game;
   const needed = board.contract.level + 6;
   return (
     <section className="contract">
       <div className="contract-name">
-        {formatContract(board.contract)} by South
+        <ContractText contract={board.contract} /> by South
       </div>
       <div className="muted">
         Dealer {SEAT_NAMES[board.dealer]} ·{" "}
@@ -587,7 +606,8 @@ function ResultSummary({
   return (
     <section className={`result ${score >= 0 ? "result-made" : "result-down"}`}>
       <div className="result-line">
-        {formatContract(board.contract)} {resultText}: {tricks} tricks
+        <ContractText contract={board.contract} /> {resultText}: {tricks}{" "}
+        tricks
       </div>
       <div className="result-score">
         {score > 0 ? "+" : ""}
