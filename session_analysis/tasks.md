@@ -503,6 +503,16 @@ chat:
     was taken on the day it records. Having the model infer the date is what
     covers a scan that was not, and a sheet whose event text names no weekday to
     check against.
+- [ ] Read a footer handwritten where the form prints none.
+      {#footer-without-a-line}
+  - Rationale: Baron Barclay's `SS1B` form prints no footer line, so the
+    structure pass finds no footer region and extraction leaves the event and
+    date empty, as the prompt says to. On 2026-12-01 the player wrote the footer
+    in the free space beside the form's copyright line instead, and it went
+    unread: the session filed as unnamed and was named by hand.
+  - Open question: have the structure pass look for handwriting anywhere below
+    the table on a form with no footer line, or leave such a sheet to be named
+    in review.
 - [ ] Give a sit-out round somewhere to go. {#sit-out-rounds}
   - Rationale: a pairs sheet writes `SIT OUT` across the contract cell of each
     board the round sat out, and nothing recognizes it — the cell is reported as
@@ -1081,6 +1091,11 @@ rationale lives in the design docs' open-question sections —
     South as declarer of a 3NT North bid first. Nothing else noticed until the
     deals arrived: the opening-lead check then found the leader void in the suit
     led, and the club's recap confirmed North.
+  - Note: on 2026-12-01 the replay caught two more, across five sheets. One
+    sheet skipped a pass after 3NT, seating the next three of our calls on the
+    opponents. Another's result cell named North as declarer of a 6NT South bid
+    first. That board was in a Swiss with no traveller, so no other check could
+    have caught it.
 - [ ] Compare the sheet with a traveller that states scores but no contracts.
   - Rationale: ACBL's club page gives each table's score and matchpoints and no
     contract — none of 2026-11-13's 240 rows carried one. Where it is the only
