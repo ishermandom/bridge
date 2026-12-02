@@ -281,6 +281,11 @@ environment rather than a fault.
     `hand_record_id`. Its PBN is byte-identical to the club's own, score tables
     included, so ACBL does lead to the game's per-board rows, through a file
     rather than the page.
+  - Note: the tournament site has the same gap. Its Swiss summary pages, such as
+    `live.acbl.org/event/NABC263/F30S/4/summary` for the 2026-12-01 NABC Swiss,
+    parse to no boards, but each links onward to a `recap` page beside it and to
+    a BridgeFinesse match page (`cloud.bridgefinesse.com/ACBLLive/…`). Neither
+    has been fetched, so whether either carries per-board rows is unknown.
   - Open question: which route to take — the linked PBN, the scoring file, which
     needs a dependency that reads Access databases, or a per-board view ACBL may
     render from the hand record. No capture so far shows such a view.
