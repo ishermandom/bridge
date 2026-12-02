@@ -440,6 +440,15 @@ chat:
     is the cumulative sum of the per-board IMP swings, those live in the `MPs`
     column nothing transcribes, and a teams game frequently publishes no
     traveller to supply them either (#capture-diagnosis).
+- [ ] Keep a range's superscript 1 from reading as an alert mark.
+      {#superscript-one-as-alert}
+  - Rationale: the user writes a notrump range as the last digits of its bounds,
+    stacked beside the call — `1N^1_3` for 11–13. A superscript 1 drawn as a
+    short stroke reads as `!`, so the call stores as alerted with a one-digit
+    announcement (`1N!_4`), and only a `misplaced_alert` issue hints at it.
+    Review has corrected it by hand on two sheets, 2026-11-28 and 2026-11-30.
+  - Open question: name the pattern in the extraction prompt, or have the parser
+    flag an alert mark followed by a one-digit subscript as a likely range.
 - [ ] Keep what the model said, so a parser fix need not re-buy it.
       {#keep-raw-transcriptions}
   - Rationale: `parse_and_assemble_voted_session` consumes both raw model
