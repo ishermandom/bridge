@@ -192,6 +192,11 @@ output, parsed into the canonical model.
 - [ ] Tell the extraction prompt that a crossed-out circle counts as no circle.
   - Rationale: its `#markup` rule drops scratched-out content but names no
     marks, and on 2026-10-26 a crossed-out circle was transcribed as a real one.
+- [ ] Parse a contract cell that writes the double after the declarer.
+  - Rationale: models.md `#contract-parsing` reads the penalty only before the
+    declarer, but the user sometimes writes it after — `2SE*-4` on 2026-10-22,
+    `4SEx-1` on 2026-12-05. Each cell failed to parse and was rewritten by hand
+    in review, though neither reading is ambiguous.
 
 ---
 
@@ -445,6 +450,13 @@ chat:
     swings, those live in the `MPs` column nothing transcribes, and a teams game
     frequently publishes no traveller to supply them either
     (#capture-diagnosis).
+- [ ] Fill in a result the sheet leaves off, from the travellers.
+  - Rationale: the user sometimes writes only the contract — `3HW`, `3NE` — and
+    review has supplied the result by hand five times so far: from ACBL's
+    traveller on 2026-10-24 (twice), 2026-11-07 and 2026-12-07, and from the
+    score on 2026-12-06. Where our traveller row agrees on the contract and the
+    declarer, reconciliation could fill the result in and say where it came
+    from, leaving review only to confirm it.
 - [ ] Keep a range's superscript 1 from reading as an alert mark.
       {#superscript-one-as-alert}
   - Rationale: the user writes a notrump range as the last digits of its bounds,
@@ -499,6 +511,12 @@ chat:
     it was played, and its capture date would have dated it a day late — the
     weekday guard rejects exactly that case, and its footer states a date
     anyway.
+  - Note: the same guard would catch a misread date, not only a missing one. The
+    2026-12-07 footer read as 2025-12-17, a Wednesday, against `mon.` in its own
+    event text and a scan taken that Monday.
+  - Note: a sheet whose event text names no weekday can still borrow its date
+    from another page of its scan. The 2026-12-02 afternoon, `day 1 aft` with no
+    date, was dated by hand from the `day 1 morn` page fed with it.
   - Open question: whether a derived date names the session outright or is
     offered to review as a suggestion. It is an inference where a read footer is
     a reading, so the record arguably should say which it got.
