@@ -425,21 +425,26 @@ chat:
     defer: the right-hand half of a single table carries no board numbers, so a
     reading has little reason to call it a panel.
 
-- [ ] Give a match's running IMP total a place to go. {#running-imp-totals}
-  - Rationale: a teams sheet writes the running total at intervals, circled, out
-    in the notes column away from the auction — `(-15)`, `(+29)`. Nothing tells
-    the model what they are, so one read takes them as that board's notes and
-    the other ignores them. That produced 8 of the 9 flags the first real
-    tournament run raised, on both sheets.
+- [ ] Give a match's annotations a place to go. {#match-annotations}
+  - Rationale: a teams sheet marks each match in the notes column, away from the
+    auction: the running IMP total, circled — `(-15)`, `(+29)` — and the next
+    opponents, by names or by team number — `First & First`, `vs. 46`. Nothing
+    tells the model what they are, so one read takes them as that board's notes
+    and the other ignores them. The running totals alone produced 8 of the 9
+    flags the first real tournament run raised, on both sheets.
   - Note: the disagreement is per sheet, not per board. Within one sheet a run
     either takes all of them or none, so a third read breaks no tie — the two
     are reading the sheet differently, not misreading a mark.
-  - Open question: what to do with them. Telling the model to ignore them is the
-    cheap answer and settles the disagreement, but it discards the only written
-    record of the match's progression this pipeline would hold: a running total
-    is the cumulative sum of the per-board IMP swings, those live in the `MPs`
-    column nothing transcribes, and a teams game frequently publishes no
-    traveller to supply them either (#capture-diagnosis).
+  - Note: until they have a place, review drops them from the notes, keeping a
+    real note that shares the cell (settled with the user on 2026-12-08). None
+    belongs to the row it sits in, and dropping beats tying it to an arbitrary
+    board.
+  - Open question: what shape they take as structured data. Dropping them
+    discards the only written record of the match's progression this pipeline
+    would hold: a running total is the cumulative sum of the per-board IMP
+    swings, those live in the `MPs` column nothing transcribes, and a teams game
+    frequently publishes no traveller to supply them either
+    (#capture-diagnosis).
 - [ ] Keep a range's superscript 1 from reading as an alert mark.
       {#superscript-one-as-alert}
   - Rationale: the user writes a notrump range as the last digits of its bounds,
