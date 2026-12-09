@@ -88,8 +88,8 @@ for (let hand = 1; hand <= handCount; hand++) {
           path: screenshotPath.replace(/\.png$/, "-midplay.png"),
         });
       }
-      // The next card in the suit covers this one's center, so click the
-      // strip of it that shows.
+      // The next card in the hand covers all but a strip of this one, so
+      // click inside that strip.
       await playable.click({ position: { x: 8, y: 30 } });
       playerCards++;
       continue;

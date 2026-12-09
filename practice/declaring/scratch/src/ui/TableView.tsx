@@ -6,15 +6,7 @@
 
 import type { ReactNode } from "react";
 import { Strain } from "../model/auction";
-import {
-  Card,
-  Hand,
-  SEAT_NAMES,
-  SUITS,
-  Seat,
-  Suit,
-  suitLength,
-} from "../model/cards";
+import { Card, Hand, SEAT_NAMES, SUITS, Seat, Suit } from "../model/cards";
 import { PlayedCard } from "../model/play";
 import { CardFace, CardText } from "./CardFace";
 import { HandView } from "./HandView";
@@ -72,13 +64,6 @@ export function TableView({
   status,
 }: TableViewProps) {
   const suitOrder = suitOrderFor(strain);
-  // Each suit's place in the two rows is as wide as the longer face-up
-  // holding, so the suits line up across the table. Dummy counts only once
-  // it's face up, or the gaps would show its shape early.
-  const faceUpRows = [Seat.North, Seat.South].filter((seat) => faceUp[seat]);
-  const suitSlots = SUITS.map((suit) =>
-    Math.max(0, ...faceUpRows.map((seat) => suitLength(hands[seat][suit]))),
-  );
   const handAt = (seat: Seat, layout: "row" | "column") => {
     const isPlayersTurn = toMove === seat && playable.length > 0;
     return (
@@ -99,7 +84,6 @@ export function TableView({
           onPlay={onPlay}
           layout={layout}
           suitOrder={suitOrder}
-          suitSlots={suitSlots}
         />
       </div>
     );

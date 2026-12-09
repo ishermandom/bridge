@@ -27,8 +27,12 @@ export function CardFace({ card, onPlay, highlight }: CardFaceProps) {
       onClick={() => onPlay?.(card)}
       aria-label={`${rankLabel(card.rank)} of ${SUIT_GLYPHS[card.suit]}`}
     >
-      <span className="card-rank">{rankLabel(card.rank)}</span>
-      <span className="card-suit">{SUIT_GLYPHS[card.suit]}</span>
+      {/* The corner index, as on a real card: the part of each card that shows
+          in a fanned hand. */}
+      <span className="card-index">
+        <span className="card-rank">{rankLabel(card.rank)}</span>
+        <span className="card-pip">{SUIT_GLYPHS[card.suit]}</span>
+      </span>
     </button>
   );
 }
