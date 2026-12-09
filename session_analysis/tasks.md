@@ -921,8 +921,9 @@ comparisons themselves, and what their silences mean, are argued in
     text it cannot wrap, so the first heading pushes the top right of the
     scores. Without flex layout the dotted leaders go, and `all-small-caps`
     falls back to ordinary capitals. Calibri lacks the suit symbols; which font
-    Internet Explorer draws them in is unverified. A simulated preview is at
-    `/Users/Shared/transfer/transcript-preview/pabc-mon-w-david-merenbach-2026-12-07-live-mail-quirks.html`.
+    Internet Explorer draws them in is unverified. A simulated preview of the
+    2026-12-07 transcript, with `simulate_live_mail.py`, the script that made
+    it, is in `/Users/Shared/transfer/transcript-preview/`.
   - Open question: which fixes to take, given the IE5 quirks findings. A
     screenshot from the partner remains the real check, since nothing on the Mac
     runs Internet Explorer.
