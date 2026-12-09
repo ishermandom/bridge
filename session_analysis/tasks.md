@@ -896,6 +896,36 @@ comparisons themselves, and what their silences mean, are argued in
     cost to their contrast against white. Pasting into Gmail likely drops a
     style sheet's dark-mode rules, so the fix has to be written into each
     element.
+- [ ] Make the transcript page hold up in Windows Live Mail.
+      {#windows-live-mail}
+  - Rationale: the user's regular partner reads the emailed transcripts in
+    Microsoft Windows Live Mail 16.4.3528.331, the 2012 release.
+  - Note: on 2026-12-09 the user judged the simulated preview below basically
+    fine, so no fix is urgent.
+  - Note: research on 2026-12-09 points to Internet Explorer's oldest mode, IE5
+    quirks. Live Mail draws mail with the installed Internet Explorer engine,
+    MSHTML 11 on Windows 10 and 11. A program hosting that engine imitates IE7
+    unless the registry's `FEATURE_BROWSER_EMULATION` names it
+    (https://learn.microsoft.com/en-us/previous-versions/windows/internet-explorer/ie-developer/general-info/ee330730(v=vs.85)),
+    and no installer entry for `wlmail.exe` turned up. Imitating IE7, the engine
+    gives a page with no doctype IE5 quirks
+    (https://learn.microsoft.com/en-us/archive/blogs/ie/interoperable-html5-quirks-mode-in-ie10).
+    Gmail's sent message is assumed to carry no doctype; Gmail's "Show original"
+    on a sent transcript would confirm it. Campaign Monitor's Live Mail data
+    fits no single mode, and how its tests were built is undocumented.
+  - Note: what IE5 quirks does to the page, per Microsoft's notes on its CSS
+    (https://learn.microsoft.com/en-us/openspecs/ie_standards/ms-css21/06c375a8-100b-433e-ac9b-328aaff84d12
+    and neighboring pages). Inline blocks on spans still work, but `min-width`
+    is ignored, so every board-line column but the auction's shrinks to its text
+    and the columns drift from line to line. A box held to a width grows to fit
+    text it cannot wrap, so the first heading pushes the top right of the
+    scores. Without flex layout the dotted leaders go, and `all-small-caps`
+    falls back to ordinary capitals. Calibri lacks the suit symbols; which font
+    Internet Explorer draws them in is unverified. A simulated preview is at
+    `/Users/Shared/transfer/transcript-preview/pabc-mon-w-david-merenbach-2026-12-07-live-mail-quirks.html`.
+  - Open question: which fixes to take, given the IE5 quirks findings. A
+    screenshot from the partner remains the real check, since nothing on the Mac
+    runs Internet Explorer.
 
 ---
 
