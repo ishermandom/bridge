@@ -284,6 +284,18 @@ h1 {
   transition: transform 80ms ease-out;
 }
 
+/* Below a risen card, an invisible strip of it fills the space it rose from,
+   so a pointer near its foot stays on it rather than losing it as it rises
+   and finding it again as it falls. */
+.card.playable::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: calc(var(--raise, 0px) + 1px);
+}
+
 /* When only some cards can be played, as when following suit, those stand a
    little proud of the rest. The rest keep their full contrast, so they still
    read clearly when planning. */
@@ -291,11 +303,12 @@ h1 {
   --raise: var(--lift);
 }
 
+/* A card under the pointer rises a little further. It stays beneath the next
+   card in the fan, so that card's strip stays within reach. */
 @media (hover: hover) {
   .card.playable:hover,
   .hand:has(.card:disabled) .card.playable:hover {
     --raise: calc(var(--lift) + 4px);
-    z-index: 1;
     border-color: var(--accent);
   }
 }
