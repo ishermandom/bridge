@@ -285,6 +285,10 @@ validation pass define the concrete code set (see
 - `boards` — the tuple of `Board`s.
 - `issues` — session-level issues, such as an unreadable date; board- and
   token-level issues live on the board and its envelopes.
+- `seating` — a `Seating`: which of our two players sat where, given as the
+  player's own seat in each direction our pair sat. Null until a source has
+  said: neither the sheet nor any traveller records it, so for now the player
+  gives it at review.
 
 Our own pair identity is intentionally not a field here: it is resolved from the
 travellers at reconciliation, not read from the sheet (see

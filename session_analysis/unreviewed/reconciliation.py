@@ -151,6 +151,16 @@ def _name_forms(configured_name: str) -> frozenset[str]:
   return frozenset({full_name, surname})
 
 
+def names_player(name: str, *, player_name: str) -> bool:
+  """Whether a capture's `name` spells the configured player's name.
+
+  For example, with `player_name='First Last'`, both `First Last` and a bare
+  `Last` do, while `Other Last` does not: the forms `_name_forms` allows, and
+  nothing else.
+  """
+  return _normalized(name) in _name_forms(player_name)
+
+
 def _names_us(pair: PairIdentity, name_forms: frozenset[str]) -> bool:
   """Whether a pair includes the configured player."""
   return any(_normalized(name) in name_forms for name in pair.names)

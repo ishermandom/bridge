@@ -153,3 +153,10 @@ class IssueSeverity(enum.StrEnum):
   LOW = 'low'
   MEDIUM = 'medium'
   HIGH = 'high'
+
+
+class SeatingSource(enum.StrEnum):
+  """Where a record learned the seat one of our players took."""
+
+  # Given by the player by hand, at review.
+  MANUAL = 'manual'

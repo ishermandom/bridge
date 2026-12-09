@@ -29,6 +29,7 @@ from session_analysis.enums import (
   IssueSeverity,
   Penalty,
   Rank,
+  SeatingSource,
   Side,
   Strain,
   Suit,
@@ -370,6 +371,39 @@ class Source(FrozenModel):
   travellers: tuple[CaptureReference, ...] = ()
 
 
+class PlayerSeat(FrozenModel):
+  """The seat the player took whenever our pair sat in one direction."""
+
+  # Always one of that direction's two seats: whatever records a seating checks
+  # it there, since a model here never refuses what it is given (models.md
+  # `#nothing-is-garbage`).
+  seat: Direction
+  source: SeatingSource
+
+
+class Seating(FrozenModel):
+  """Which of our two players sat where, in each direction our pair sat.
+
+  For example, a player who sat North whenever our pair sat North-South and West
+  whenever it sat East-West — `NW`, in the shorthand the player gives it — has
+  `player_seats` map North-South to North and East-West to West, which seats the
+  partner South and East.
+
+  No sheet or traveller says which partner took which seat, so a seating comes
+  from outside them: from the player for now, and perhaps one day from the
+  Bridgemate scoring file, which records each player's first seat.
+  """
+
+  # The player running the pipeline, and their partner, each spelled as the
+  # travellers print our pair.
+  player: str
+  partner: str
+  # The player's seat in each direction our pair sat, the partner taking the
+  # other seat of that direction. A direction left out is one no source has
+  # spoken for.
+  player_seats: Mapping[Side, PlayerSeat]
+
+
 class Session(FrozenModel):
   """A whole digitized session: its footer, provenance, and boards.
 
@@ -398,3 +432,5 @@ class Session(FrozenModel):
   # Session-level issues, such as an unreadable date; board- and token-level
   # issues live on the board and its envelopes.
   issues: tuple[Issue, ...] = ()
+  # Which of our two players sat where; `None` until a source has said.
+  seating: Seating | None = None
