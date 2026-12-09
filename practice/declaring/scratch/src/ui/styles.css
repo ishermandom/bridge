@@ -21,6 +21,10 @@
   --hearts: #d0021b;
   --diamonds: #cc6200;
   --clubs: #1f7a32;
+  /* The system's own fixed-width font, for ranks that line up in columns. */
+  --rank-font:
+    ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas,
+    monospace;
   font-family:
     system-ui,
     -apple-system,
@@ -268,15 +272,39 @@ h1 {
   gap: calc(var(--card-width) * 0.03);
 }
 
+/* Every rank is one character, T for the ten, and the widest, Q, is 0.75 of
+   the font size: so a rank this large still leaves the strip some room. */
 .card-rank {
-  font-size: calc(var(--card-width) * 0.33);
+  font-size: calc(var(--card-width) * 0.45);
   font-weight: 700;
   line-height: 1;
 }
 
 .card-pip {
-  font-size: calc(var(--card-width) * 0.26);
+  font-size: calc(var(--card-width) * 0.33);
   line-height: 1;
+}
+
+/* Where cards line up in columns, as in the last-trick box and the review's
+   record of tricks, each suit symbol takes a fixed width and each rank the
+   fixed-width font, so that ranks align. */
+.last-trick .card-text-suit,
+.trick-record .card-text-suit {
+  display: inline-block;
+  width: 1.05em;
+  text-align: center;
+}
+
+.last-trick .card-text-rank,
+.trick-record .card-text-rank,
+.hand-diagram-ranks {
+  font-family: var(--rank-font);
+}
+
+/* In the fixed-width font a space is as wide as a rank. Narrowing every space
+   alike tightens the diagram and keeps its columns. */
+.hand-diagram-ranks {
+  word-spacing: -0.35em;
 }
 
 /* A card that can be played rises by `--raise`. */
@@ -953,11 +981,11 @@ h1 .tagline {
   }
 
   .card-rank {
-    font-size: 14px;
+    font-size: 18px;
   }
 
   .card-pip {
-    font-size: 11px;
+    font-size: 13px;
   }
 
   .trick-area {

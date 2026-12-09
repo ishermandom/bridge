@@ -12,7 +12,7 @@ import {
   SUIT_GLYPHS,
   Suit,
   cardCount,
-  rankLabel,
+  rankCharacter,
   ranksOf,
   sameCard,
   suitLetter,
@@ -58,10 +58,10 @@ export function HandView({
             <span className={`hand-diagram-glyph suit-${suitLetter(suit)}`}>
               {SUIT_GLYPHS[suit]}
             </span>
-            <span className={`suit-${suitLetter(suit)}`}>
+            <span className={`hand-diagram-ranks suit-${suitLetter(suit)}`}>
               {hand[suit] === 0
                 ? "—"
-                : ranksOf(hand[suit]).map(rankLabel).join(" ")}
+                : ranksOf(hand[suit]).map(rankCharacter).join(" ")}
             </span>
           </div>
         ))}

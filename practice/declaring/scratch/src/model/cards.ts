@@ -103,8 +103,12 @@ export function rankCharacter(rank: Rank): string {
   return RANK_CHARACTERS[rank];
 }
 
-/** A rank as people write it: `10` rather than the `T` of card notation. */
-export function rankLabel(rank: Rank): string {
+/**
+ * A rank as a screen reader should say it: `10` for the ten, which the site
+ * otherwise shows as `T`, as card notation does, so that every rank is one
+ * character wide.
+ */
+export function spokenRank(rank: Rank): string {
   return rank === 10 ? "10" : RANK_CHARACTERS[rank];
 }
 

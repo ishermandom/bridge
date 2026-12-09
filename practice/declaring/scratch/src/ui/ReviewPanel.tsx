@@ -14,7 +14,7 @@ import {
   SUIT_GLYPHS,
   Seat,
   areSameSide,
-  rankLabel,
+  rankCharacter,
 } from "../model/cards";
 import { Play, tricksOf } from "../model/play";
 import { HandReview, PlayVerdict } from "../game/analysis";
@@ -195,13 +195,14 @@ function sumCost(
 
 /** What a costly card cost, and a card that would have done better. */
 function costExplanation(verdict: PlayVerdict): string {
-  const played = SUIT_GLYPHS[verdict.card.suit] + rankLabel(verdict.card.rank);
+  const played =
+    SUIT_GLYPHS[verdict.card.suit] + rankCharacter(verdict.card.rank);
   const cost = `${SEAT_NAMES[verdict.seat]}'s ${played} cost ${plural(verdict.cost, "trick")}`;
   if (verdict.betterCard === undefined) {
     return `${cost}.`;
   }
   const better = verdict.betterCard;
-  return `${cost}; ${SUIT_GLYPHS[better.suit] + rankLabel(better.rank)} was better.`;
+  return `${cost}; ${SUIT_GLYPHS[better.suit] + rankCharacter(better.rank)} was better.`;
 }
 
 function strainClass(strain: Strain): string {
