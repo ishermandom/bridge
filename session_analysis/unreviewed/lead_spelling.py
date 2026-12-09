@@ -9,12 +9,13 @@ heart` — so that the advice reads at a glance rather than as a list of cards t
 compare against a hand.
 """
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from session_analysis import notation
 from session_analysis.enums import Rank, Suit
 from session_analysis.models import Card
 from session_analysis.unreviewed.double_dummy_comparison import SafeLeads
+from session_analysis.unreviewed.hand_evaluation import ranks_in_suit
 
 # A suit's name as the advice says it, after `any` or `a low`.
 _SUIT_NAMES: Mapping[Suit, str] = {
@@ -52,11 +53,11 @@ def spell_safe_leads(safe_leads: SafeLeads) -> str:
   all, is said in one phrase rather than a list: `anything but a club`.
   """
   held = {
-    suit: _ranks_in_suit(safe_leads.hand.cards, suit)
+    suit: ranks_in_suit(safe_leads.hand.cards, suit)
     for suit in notation.SUITS_HIGH_TO_LOW
   }
   safe = {
-    suit: _ranks_in_suit(safe_leads.cards, suit)
+    suit: ranks_in_suit(safe_leads.cards, suit)
     for suit in notation.SUITS_HIGH_TO_LOW
   }
   # Spades first, since `held` was built in that order.
@@ -80,13 +81,6 @@ def spell_safe_leads(safe_leads: SafeLeads) -> str:
   ]
   *rest, last = alternatives
   return f'{", ".join(rest)} or {last}' if rest else last
-
-
-def _ranks_in_suit(cards: Collection[Card], suit: Suit) -> Sequence[Rank]:
-  """The ranks of `suit` among `cards`, from the top down."""
-  return tuple(
-    rank for rank in reversed(Rank) if Card(rank=rank, suit=suit) in cards
-  )
 
 
 def _spell_suit(
