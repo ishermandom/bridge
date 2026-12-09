@@ -16,10 +16,10 @@ background workers. The site is a set of static files.
 
 Click a card to play it, from your hand or dummy's when it's that hand's turn;
 the hand to play from glows. Point at a call in the auction to see what the
-bidder meant by it, and glance at the table's top-left corner for the last
-trick. The cards of the last trick play themselves. The site is built for a
-laptop or desktop screen, and also works on a phone held upright: tap where
-you'd point.
+bidder meant by it, and glance at the table's top-left corner for the last trick
+until you or dummy play to the next one. The cards of the last trick play
+themselves. The site is built for a laptop or desktop screen, and also works on
+a phone held upright: tap where you'd point.
 
 The robot defenders card the way a SAYC partnership would, so their spot cards
 carry information: they lead fourth best from length and the top of a sequence,

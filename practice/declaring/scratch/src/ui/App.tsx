@@ -428,12 +428,17 @@ export default function App() {
   );
   const shownWinner =
     shownTrick.length === 4 ? completedTricks.at(-1)?.winner : undefined;
-  // The trick before the one in the middle: the last completed trick while
-  // a new one is under way, or the one before that between tricks.
+  // The last completed trick, shown until the player's side plays to the
+  // next one: at the table, that is when a player may no longer ask to see
+  // it. Between tricks the completed trick is still in the middle.
+  const currentCards = currentTrickCards(shownPlay);
+  const hasPlayerPlayedToTrick = currentCards.some(({ seat }) =>
+    isNorthSouth(seat),
+  );
   const previousTrick =
-    currentTrickCards(shownPlay).length > 0
+    currentCards.length > 0 && !hasPlayerPlayedToTrick
       ? completedTricks.at(-1)
-      : completedTricks.at(-2);
+      : undefined;
   const isDummyDown = play.plays.length > 0;
   const hands =
     replayed !== undefined
