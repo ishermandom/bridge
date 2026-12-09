@@ -25,6 +25,7 @@ from session_analysis.enums import (
   IssueSeverity,
   Penalty,
   Rank,
+  SeatingSource,
   Side,
   Strain,
   Suit,
@@ -45,8 +46,10 @@ from session_analysis.models import (
   PairIdentity,
   Passout,
   PlayedContract,
+  PlayerSeat,
   Result,
   Schedule,
+  Seating,
   Session,
   SolvedDoubleDummyTricks,
 )
@@ -191,6 +194,7 @@ def _make_session(
   travellers: Sequence[CaptureReference] = (
     CaptureReference(path='club/D260629M.pbn'),
   ),
+  seating: Seating | None = None,
 ) -> Session:
   """A digitized session, with stand-in provenance nothing here reads.
 
@@ -204,6 +208,7 @@ def _make_session(
     date=date,
     source=provenance.sheet_source(travellers=travellers),
     boards=boards,
+    seating=seating,
   )
 
 
@@ -237,15 +242,19 @@ def _board_line_of(lines: Iterable[str]) -> str:
 
   A transcript runs its header and summary, then a rule of underscores and a
   blank, then the boards. The line just past the rule's blank is therefore the
-  first board. Neither end of the transcript would do, since the summary sits
-  above the boards and the could-have table below them. Nor would matching the
-  `#` a board line usually opens with — a board number that did not parse writes
-  its transcription there instead.
+  first board, or the heading of its section where we were placed on it. Neither
+  end of the transcript would do, since the summary sits above the boards and
+  the could-have table below them. Nor would matching the `#` a board line
+  usually opens with — a board number that did not parse writes its
+  transcription there instead.
   """
   from_rule = itertools.dropwhile(lambda line: line != _RULE, lines)
   next(from_rule)  # the rule itself
   next(from_rule)  # the blank line under it
-  return next(from_rule)
+  line = next(from_rule)
+  # A section's heading, such as `E declaring`, is the one kind of line with no
+  # tab in it: a board's line always has a cell past its number.
+  return line if '\t' in line else next(from_rule)
 
 
 def _lines_of(session: Session) -> str:
@@ -973,6 +982,26 @@ def test_the_page_draws_a_gain_blue_and_a_loss_red(tmp_path: Path) -> None:
   ) in page
 
 
+def test_the_page_draws_a_section_heading_bold_and_larger(
+  tmp_path: Path,
+) -> None:
+  # East declared, so the board falls in the section `E declaring`.
+  board = _make_board(
+    outcome=_make_outcome(
+      level=4, strain=Strain.SPADES, declarer=Direction.EAST, tricks_taken=10
+    ),
+    our_side=Side.EAST_WEST,
+  )
+
+  page = _page_of(_write_record(tmp_path, _make_session(board)))
+
+  assert (
+    '<span style="font-weight: bold; white-space: nowrap; font-size: 1.15em; '
+    'display: inline-block; margin-top: 0.35em; color: #5e789c">'
+    'E declaring</span>'
+  ) in page
+
+
 def test_the_page_leaves_a_count_that_came_out_even_plain(
   tmp_path: Path,
 ) -> None:
@@ -1275,12 +1304,20 @@ def test_a_blank_line_closes_off_a_board_s_comments() -> None:
       declarer=Direction.SOUTH, strain=Strain.NOTRUMP, tricks=9
     ),
   )
-  plain = _make_board(6, auction=[_make_bid(1, Strain.CLUBS)])
+  # Led by West too, so that it follows in the same section.
+  plain = _make_board(
+    6,
+    outcome=_make_outcome(
+      level=3, strain=Strain.NOTRUMP, declarer=Direction.SOUTH, tricks_taken=9
+    ),
+    our_side=Side.EAST_WEST,
+  )
 
   lines = list(render_session(_make_session(costly_lead, plain)))
 
   comment = lines.index('- DD safe opening leads: any heart')
-  assert lines[comment + 1 : comment + 3] == ['', '#6\t1C']
+  assert lines[comment + 1] == ''
+  assert lines[comment + 2].startswith('#6\t')
 
 
 def test_a_comment_ending_the_boards_is_followed_by_no_extra_blank() -> None:
@@ -1328,6 +1365,121 @@ def test_a_session_that_recorded_nothing_carries_no_caveat() -> None:
   # traveller is not something a reader of this session needs to be told.
   assert not [
     line for line in render_session(session) if 'No traveller' in line
+  ]
+
+
+# --- the board sections ---
+
+
+def _make_placed_board(
+  number: int, *, declarer: Direction, our_side: Side = Side.EAST_WEST
+) -> Board:
+  """A board we sat `our_side` on, played in four spades by `declarer`."""
+  return _make_board(
+    number,
+    outcome=_make_outcome(
+      level=4, strain=Strain.SPADES, declarer=declarer, tricks_taken=10
+    ),
+    our_side=our_side,
+  )
+
+
+def _first_cells_under_rule(session: Session) -> list[str]:
+  """Each line under the rule as far as its first tab: a heading or a number."""
+  lines = list(render_session(session))
+  under_rule = lines[lines.index(_RULE) + 2 :]
+  return [line.split('\t')[0] for line in under_rule]
+
+
+def test_the_boards_follow_in_a_section_for_each_summary_row() -> None:
+  # East declared board 1; South declared board 2, which put West on lead.
+  session = _make_session(
+    _make_placed_board(1, declarer=Direction.EAST),
+    _make_placed_board(2, declarer=Direction.SOUTH),
+  )
+
+  assert _first_cells_under_rule(session) == [
+    'E declaring',
+    '#1',
+    '',
+    'W on lead',
+    '#2',
+  ]
+
+
+def test_a_board_no_section_takes_comes_last_under_other_hands() -> None:
+  passed_out = _make_board(
+    1,
+    outcome=Outcome(raw='---', resolution=Passout()),
+    our_side=Side.EAST_WEST,
+  )
+  session = _make_session(
+    passed_out, _make_placed_board(2, declarer=Direction.EAST)
+  )
+
+  # Board 1 was played first, but no one of ours declared or led it.
+  assert _first_cells_under_rule(session) == [
+    'E declaring',
+    '#2',
+    '',
+    'Other hands',
+    '#1',
+  ]
+
+
+def test_a_session_placing_no_board_has_no_headings() -> None:
+  # Reconciliation never placed us, so no board has a section to go under.
+  session = _make_session(_make_board(5, auction=[_make_bid(1, Strain.CLUBS)]))
+
+  assert _first_cells_under_rule(session) == ['#5']
+
+
+def test_a_seating_heads_each_section_with_a_player_s_initials() -> None:
+  seating = Seating(
+    player='First Last',
+    partner='Partner Last',
+    player_seats={
+      Side.EAST_WEST: PlayerSeat(
+        seat=Direction.EAST, source=SeatingSource.MANUAL
+      )
+    },
+  )
+  session = _make_session(
+    _make_placed_board(1, declarer=Direction.EAST),
+    _make_placed_board(2, declarer=Direction.WEST),
+    seating=seating,
+  )
+
+  headings = [
+    cell
+    for cell in _first_cells_under_rule(session)
+    if cell and not cell.startswith('#')
+  ]
+  # The partner's section comes first.
+  assert headings == ['PL declaring', 'FL declaring']
+
+
+def test_a_seating_names_each_player_s_error_line() -> None:
+  seating = Seating(
+    player='First Last',
+    partner='Partner Last',
+    player_seats={
+      Side.EAST_WEST: PlayerSeat(
+        seat=Direction.EAST, source=SeatingSource.MANUAL
+      )
+    },
+  )
+  session = _make_session(
+    _make_placed_board(1, declarer=Direction.EAST),
+    _make_placed_board(2, declarer=Direction.WEST),
+    seating=seating,
+  )
+
+  lines = list(render_session(session))
+
+  assert [line for line in lines if line.endswith('error =')] == [
+    'PL error =',
+    'FL error =',
   ]
 
 

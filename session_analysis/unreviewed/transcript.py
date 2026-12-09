@@ -34,13 +34,13 @@ keeps. One is for coming back to a board later: a circled board number, the
 notes column, and a box around a call, the lead or the contract. The other
 explains a call's meaning: an alert mark and a written announcement.
 
-What no transcript can show is who sat where. Passes usually go unwritten, so
-the seat rotation cannot be replayed from the tokens and even the opening side
-is ambiguous — which is why the declarer is not derived anywhere in this project
-(models.md `#validation`). The circle convention survives that gap: it says
-whether a call was ours or theirs, and that is as fine a distinction as the
-record supports. Nor does any record say which partner took which seat, so the
-summary names seats where a reader would want players.
+The board lines cannot show who sat where. They leave the passes out, so the
+seat rotation cannot be replayed from them, and the circle convention stands in:
+it says whether a call was ours or theirs. The session's seating says which of
+us declared or led instead, and the short names `seating` gives — `FL` for a
+player named First Last — label the summary's rows and the board sections'
+headings. Where no seating speaks for the direction our pair sat, the seat
+stands in for the player.
 
 Each value is rendered from its parse rather than from the envelope's `raw`, so
 one spelling reaches the reader however the sheet happened to write it — `x` and
@@ -77,11 +77,21 @@ altogether from a session none has reached — `double_dummy_comparison` carries
 what their silences mean.
 
 The summary above the boards totals the matchpoints and both columns over the
-groups `session_summary` defines. The table below them lists each board's
-contract and score twice, under `Actual` and `Can Do`, beside an empty `Action`,
-so that the reader can fill in what a better action would have scored. The line
-above that table leaves blanks, in square brackets, for where the better score
-would have placed.
+groups `session_summary` defines, and the boards follow in the same groups and
+order, each under a short heading:
+
+```text
+PL declaring
+#1    (1D) 1H (2C) 3H (4D) 4H (5D) 5HE+5    lead AoC    ...
+#4    1S 2C 4SE-2    lead 2oD    ...
+```
+
+Within a section the boards keep their order, and a board no group takes —
+passed out, say — follows under `Other hands`. The table below the boards lists
+each board's contract and score twice, under `Actual` and `Can Do`, beside an
+empty `Action`, so that the reader can fill in what a better action would have
+scored. The line above that table leaves blanks, in square brackets, for where
+the better score would have placed.
 
 Two kinds of link lead out to what the transcript cannot hold itself. A line
 under the header links each recap published for the session — the ACBL's and the
@@ -110,6 +120,7 @@ from session_analysis.models import (
   Outcome,
   Passout,
   PlayedContract,
+  Seating,
   Session,
   Source,
 )
@@ -215,14 +226,14 @@ def transcript_of(session: Session) -> Sequence[Block]:
     return (header, Paragraph(('This session recorded no boards.',)))
 
   comparisons = double_dummy_comparison.compare_boards(session)
-  summary = session_summary.summarize(played, comparisons)
+  summary = session_summary.summarize(played, comparisons, session.seating)
   return (
     header,
     *_error_lines(summary),
     *_summary_blocks(summary),
     Paragraph(('Please see below . .',)),
     Paragraph(('_____________',)),
-    _board_table(played, comparisons),
+    _board_table(played, comparisons, summary, session.seating),
     *_could_have_blocks(played, summary),
   )
 
@@ -296,13 +307,13 @@ def _was_played(board: Board) -> bool:
 
 
 def _error_lines(summary: session_summary.SessionSummary) -> Iterator[Block]:
-  """A line per seat of ours for the reader to count that player's errors on.
+  """A line per player of ours for the reader to count their errors on.
 
   Left for the reader to fill in, since no record holds what a player judges
   their own errors to have been.
   """
-  if summary.seats:
-    yield Paragraph(tuple(f'{seat} error =' for seat in summary.seats))
+  if summary.players:
+    yield Paragraph(tuple(f'{player} error =' for player in summary.players))
 
 
 def _summary_blocks(summary: session_summary.SessionSummary) -> Iterator[Block]:
@@ -337,8 +348,8 @@ def _summary_blocks(summary: session_summary.SessionSummary) -> Iterator[Block]:
       [
         columns.cells(total, f'We declared {_spell_hand_count(total.boards)}'),
         *(
-          columns.breakdown_cells(totals, f'{seat} played {totals.boards}')
-          for seat, totals in summary.declaring.items()
+          columns.breakdown_cells(totals, f'{player} played {totals.boards}')
+          for player, totals in summary.declaring.items()
         ),
       ]
     )
@@ -348,8 +359,10 @@ def _summary_blocks(summary: session_summary.SessionSummary) -> Iterator[Block]:
       [
         columns.cells(total, f'We defended {_spell_hand_count(total.boards)}'),
         *(
-          columns.breakdown_cells(totals, f'{seat} on lead for {totals.boards}')
-          for seat, totals in summary.defending.items()
+          columns.breakdown_cells(
+            totals, f'{player} on lead for {totals.boards}'
+          )
+          for player, totals in summary.defending.items()
         ),
       ]
     )
@@ -473,8 +486,15 @@ def _spell_percentage(percentage: Decimal | None) -> str:
 def _board_table(
   boards: Sequence[Board],
   comparisons: Mapping[int, double_dummy_comparison.BoardComparison],
+  summary: session_summary.SessionSummary,
+  seating: Seating | None,
 ) -> Table:
-  """The boards as one table, a line apiece, some with a comment line under it.
+  """The boards as one table, in sections by who of us declared or led.
+
+  Each section opens on a heading, such as `PL declaring`, and the sections
+  follow the summary's groups in the summary's order, so a reader can look from
+  a summary row to its boards. One table holds them all so that the columns line
+  up from one section to the next.
 
   Each board's number links to the solver, where the board has a deal to open
   there, so in plain text a board's line can carry the link's address on a line
@@ -484,11 +504,81 @@ def _board_table(
   set width.
   """
   rows: list[TableRow] = []
+  for index, section in enumerate(_board_sections(boards, summary, seating)):
+    # A blank line sets each section off from the one before.
+    if index:
+      rows.append(FullWidthRow(''))
+    if section.heading:
+      # Bold and larger on the web page, so that the eye finds where each
+      # section starts.
+      heading = Emphasized(section.heading, Emphasis.HEADING)
+      rows.append(FullWidthRow(heading))
+    rows.extend(_board_rows(section.boards, comparisons))
+  return Table(
+    alignments=(Alignment.LEFT,) * 6,
+    rows=tuple(rows),
+    allows_notes_between_rows=True,
+    second_column_width=_AUCTION_WIDTH,
+  )
+
+
+@dataclasses.dataclass(frozen=True)
+class _BoardSection:
+  """A run of boards under one heading, or under none."""
+
+  heading: str | None
+  boards: tuple[Board, ...]
+
+
+def _board_sections(
+  boards: Sequence[Board],
+  summary: session_summary.SessionSummary,
+  seating: Seating | None,
+) -> Sequence[_BoardSection]:
+  """The boards split into the summary's groups, each keeping its boards' order.
+
+  The boards we declared come first, then the ones we defended, each group in
+  the summary's order of who. A board no group takes — passed out, say — comes
+  last, under `Other hands`. A session that places no board at all has no groups
+  to head, so its boards stand as one run with no heading.
+  """
+  grouped: dict[session_summary.Group | None, list[Board]] = {}
+  for board in boards:
+    group = session_summary.group_of(board, seating)
+    grouped.setdefault(group, []).append(board)
+  if set(grouped) == {None}:
+    return [_BoardSection(heading=None, boards=tuple(boards))]
+
+  sections: list[_BoardSection] = []
+  for declared_by_us, players, role in (
+    (True, summary.declaring, 'declaring'),
+    (False, summary.defending, 'on lead'),
+  ):
+    for player in players:
+      group = session_summary.Group(
+        declared_by_us=declared_by_us, player=player
+      )
+      sections.append(
+        _BoardSection(heading=f'{player} {role}', boards=tuple(grouped[group]))
+      )
+  if None in grouped:
+    sections.append(
+      _BoardSection(heading='Other hands', boards=tuple(grouped[None]))
+    )
+  return sections
+
+
+def _board_rows(
+  boards: Sequence[Board],
+  comparisons: Mapping[int, double_dummy_comparison.BoardComparison],
+) -> Sequence[TableRow]:
+  """A run of boards, a line apiece, some with a comment line under it."""
+  rows: list[TableRow] = []
   follows_comment = False
   for board in boards:
     # A blank line closes off the comments of the board before, so they read as
     # that board's rather than as the start of this one's. It goes here rather
-    # than after the comment so that the table never ends on one.
+    # than after the comment so that a run never ends on one.
     if follows_comment:
       rows.append(FullWidthRow(''))
 
@@ -504,12 +594,7 @@ def _board_table(
       comment = Emphasized(_spell_safe_leads(safe_leads), Emphasis.ASIDE)
       rows.append(FullWidthRow(comment))
     follows_comment = bool(safe_leads)
-  return Table(
-    alignments=(Alignment.LEFT,) * 6,
-    rows=tuple(rows),
-    allows_notes_between_rows=True,
-    second_column_width=_AUCTION_WIDTH,
-  )
+  return rows
 
 
 def _board_cells(

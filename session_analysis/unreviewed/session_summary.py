@@ -1,6 +1,6 @@
 # Copyright 2026 Ilya Sherman (ishermandom@)
 # SPDX-License-Identifier: MIT
-"""How a session went, totalled by the role we played and the seat we sat.
+"""How a session went, totalled by the role we played and which of us played it.
 
 A transcript's boards say what happened one at a time, and this module adds them
 up into the groups a reader asks about: the boards we declared, the boards we
@@ -13,8 +13,13 @@ itself. Every group carries the same measures side by side:
   `double_dummy_comparison` defines them.
 
 The groups follow our own position rather than the table's, through
-`double_dummy_comparison.placement_of`: a board we declared belongs to the seat
-of ours that declared it, and a board we defended to the seat of ours that led.
+`double_dummy_comparison.placement_of`: a board we declared belongs to whichever
+of us declared it, and a board we defended to whichever of us led. The session's
+seating says who that was, and `seating.name_for_seat` gives the short name the
+group goes under; where no seating speaks for the direction our pair sat, the
+seat stands in for the player. `group_of` places a single board, so that a
+transcript's sections and these totals cannot disagree about where a board
+belongs.
 
 The measures need different inputs, so they can cover different boards. A
 percentage needs the board's matchpoints and top; of the double-dummy counts,
@@ -27,9 +32,9 @@ import dataclasses
 from collections.abc import Iterable, Mapping, Sequence
 from decimal import Decimal
 
-from session_analysis.enums import Direction
-from session_analysis.models import Board
+from session_analysis.models import Board, Seating
 from session_analysis.unreviewed import double_dummy_comparison
+from session_analysis.unreviewed.seating import name_for_seat, names_in_order
 
 
 @dataclasses.dataclass(frozen=True)
@@ -77,12 +82,12 @@ class Totals:
 
 @dataclasses.dataclass(frozen=True)
 class SessionSummary:
-  """A session's totals: by role, by role and seat, and as a whole.
+  """A session's totals: by role, by role and player, and as a whole.
 
-  A pair does not always keep one direction for a whole session, so a role can
-  hold more than the two seats of a single partnership: a pair that changed
-  direction mid-session may have declared from three seats over an evening, and
-  each seat is its own group.
+  A player is named as `seating.name_for_seat` names them. Without a seating for
+  the direction our pair sat, a seat stands in for a player — and a pair that
+  changed direction mid-session may then have declared from three seats over an
+  evening, each its own group.
 
   Read across a group, the gap between the two double-dummy totals is what the
   opening leads were worth. Defending, `whole_deal` below `after_lead` is the
@@ -91,15 +96,18 @@ class SessionSummary:
   same way round as the totals do — our side's gain.
   """
 
-  # Split by the seat of ours that declared, and that led, respectively. Seats
-  # come in the order `Direction` declares them, so the groups read round the
-  # table however the boards happened to fall.
-  declaring: Mapping[Direction, Totals]
-  defending: Mapping[Direction, Totals]
+  # Split by which of us declared, and which of us led, respectively, in the
+  # order `seating.names_in_order` gives: the partner, the player, then any
+  # seats round the table. The groups read the same way however the boards
+  # happened to fall.
+  declaring: Mapping[str, Totals]
+  defending: Mapping[str, Totals]
+  # Every one of us a board was put under, in that same order.
+  players: tuple[str, ...]
   # Every board, the unplaced ones included, so that the session's own score
   # stands here even where a board could not be put under any seat.
   whole_session: Totals
-  # Boards with no seat of ours to put them under: passed out, a contract cell
+  # Boards with no one of ours to put them under: passed out, a contract cell
   # that did not parse, or a board reconciliation never placed us on.
   unplaced: int
   # The distinct tops the boards were scored against, lowest first. A session
@@ -117,28 +125,51 @@ class SessionSummary:
     """Every board we defended."""
     return Totals.summed(self.defending.values())
 
-  @property
-  def seats(self) -> tuple[Direction, ...]:
-    """Every seat of ours a board was put under, in the order they sit round."""
-    return tuple(
-      seat
-      for seat in Direction
-      if seat in self.declaring or seat in self.defending
-    )
+
+@dataclasses.dataclass(frozen=True)
+class Group:
+  """Which of a summary's groups one board belongs to.
+
+  For example, `Group(declared_by_us=True, player='FL')` holds the boards the
+  player named `FL` declared.
+  """
+
+  declared_by_us: bool
+  # Whoever of us declared or led, as `seating.name_for_seat` names them.
+  player: str
+
+
+def group_of(board: Board, seating: Seating | None) -> Group | None:
+  """The group a board belongs to, or None for a board no one of ours played.
+
+  A board passed out, one whose contract cell did not parse, and one
+  reconciliation never placed us on all have no one of ours to go under.
+  """
+  placement = double_dummy_comparison.placement_of(board)
+  # `placement_of` places only a board that names our pair, so the second test
+  # only narrows the type.
+  if not placement or not board.our_pair:
+    return None
+  return Group(
+    declared_by_us=placement.declared_by_us,
+    player=name_for_seat(seating, board.our_pair.side, placement.our_seat),
+  )
 
 
 def summarize(
   boards: Sequence[Board],
   comparisons: Mapping[int, double_dummy_comparison.BoardComparison],
+  seating: Seating | None = None,
 ) -> SessionSummary:
   """Total the given boards into a session's groups.
 
   `comparisons` are the double-dummy counts `double_dummy_comparison` made of
   these boards, passed in rather than made here because solving is slow and the
-  transcript already needs them for its board lines.
+  transcript already needs them for its board lines. `seating` says which of us
+  each group's player was; without one, each seat is a group of its own.
   """
-  declaring: dict[Direction, list[Totals]] = {}
-  defending: dict[Direction, list[Totals]] = {}
+  declaring: dict[str, list[Totals]] = {}
+  defending: dict[str, list[Totals]] = {}
   every_board: list[Totals] = []
   unplaced = 0
   tops: set[Decimal] = set()
@@ -156,16 +187,20 @@ def summarize(
     )
     every_board.append(totals)
 
-    placement = double_dummy_comparison.placement_of(board)
-    if not placement:
+    group = group_of(board, seating)
+    if not group:
       unplaced += 1
       continue
-    role = declaring if placement.declared_by_us else defending
-    role.setdefault(placement.our_seat, []).append(totals)
+    role = declaring if group.declared_by_us else defending
+    role.setdefault(group.player, []).append(totals)
 
+  order = names_in_order(seating)
   return SessionSummary(
-    declaring=_by_seat(declaring),
-    defending=_by_seat(defending),
+    declaring=_in_order(declaring, order),
+    defending=_in_order(defending, order),
+    players=tuple(
+      player for player in order if player in declaring or player in defending
+    ),
     whole_session=Totals.summed(every_board),
     unplaced=unplaced,
     tops=tuple(sorted(tops)),
@@ -202,12 +237,14 @@ def _board_totals(
   return totals
 
 
-def _by_seat(
-  grouped: Mapping[Direction, Sequence[Totals]],
-) -> Mapping[Direction, Totals]:
-  """Each seat's boards totalled, the seats in the order they sit round."""
+def _in_order(
+  grouped: Mapping[str, Sequence[Totals]], order: Sequence[str]
+) -> Mapping[str, Totals]:
+  """Each player's boards totalled, the players in the order given."""
   return {
-    seat: Totals.summed(grouped[seat]) for seat in Direction if seat in grouped
+    player: Totals.summed(grouped[player])
+    for player in order
+    if player in grouped
   }
 
 

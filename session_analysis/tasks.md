@@ -413,8 +413,10 @@ chat:
    correction hours after the game, as both did on 2026-11-02.
 4. Only then save the sheet's transcript as text in the private tree's
    `transcripts/`, where the user opens it, and write its page beside it with
-   `transcript --page`. Until #recap-by-player, name the partners by initials in
-   both by hand, in place of their seats. No record says who sat where, so ask
+   `transcript --page`. Before writing either, record which seat the user took
+   in each direction with
+   `python -m session_analysis.unreviewed.seating RECORD NW`, so that both name
+   the partners by initials. No sheet or traveller says who sat where, so ask
    alongside step 2's questions.
 
 - [ ] Tell a table misread as two abutting panels from a genuine two-panel form.
@@ -786,52 +788,40 @@ comparisons themselves, and what their silences mean, are argued in
   - Note: the club's PBN can carry IMPs as well. The 2026-10-12 Swiss's score
     table prints `IMP_NS` and `IMP_EW` after the names, which `_read_row` splits
     out of the row and `_result` does not read.
-- [ ] Name players rather than seats in the transcript's summary rows and error
-      lines, if a seat can be tied to a player at all. {#recap-by-player}
-  - Note: the user wants each partner named by initials there, in place of the
-    seat in lines such as `· E played 5` and `E error =`.
-  - Note: the summary groups by seat because no source on hand says who sat
-    where. The club's PBN carries `[North]`, `[South]`, `[East]` and `[West]`
-    tags for every board and leaves all of them empty; its names arrive instead
-    from the `ScoreTable`'s `Names_NS` and `Names_EW` columns, one field per
-    pair. The club's HTML recap has no per-seat markup at all, and an ACBL
-    player entry hangs off a `pair_summary_id` with no direction on it. So
-    `PairIdentity.names` is the partnership's two players in whatever order the
-    source printed, which is why the same tuple comes back for our pair whether
-    it sat East-West or North-South on 2026-08-31.
+- [ ] Read our seating from the Bridgemate scoring file, where a game publishes
+      one. {#recap-by-player}
+  - Note: the user gives the seating at review for now, and
+    `python -m session_analysis.unreviewed.seating RECORD NW` stores it on the
+    record as `Session.seating`, under `SeatingSource.MANUAL`. The transcript
+    names us by initials from it and groups its boards by it, falling back to
+    seats for a direction it does not cover. A seating read from the file would
+    go in the same field, under a source of its own.
+  - Note: no other source says who sat where. The club's PBN carries `[North]`,
+    `[South]`, `[East]` and `[West]` tags for every board and leaves all of them
+    empty; its names arrive instead from the `ScoreTable`'s `Names_NS` and
+    `Names_EW` columns, one field per pair. The club's HTML recap has no
+    per-seat markup at all, and an ACBL player entry hangs off a
+    `pair_summary_id` with no direction on it.
   - Note: guessing the mapping is worse than leaving it. A wrong guess swaps two
     partners' declaring records silently, and the result looks authoritative.
-  - Note: the Bridgemate scoring file records who first sat in each seat, by
-    ACBL player number (travellers.md `#scoring-file`), and the user judges it
-    worth reading to label rows by player, though nothing fetches it yet.
-  - Note: the opening seating settles who sat where more often than it sounds.
-    For a session where we keep our starting direction, the common case, it
-    settles every board; for a session where we switch, it settles every board
-    before the switch, and every other pair that kept its direction. Only which
-    partner took which seat after a switch stays unknown, and a guess there
-    risks the silent swap of declaring records described above.
-  - Note: every transcript page handed over since 2026-10-17 names players,
-    regrouped by one-off scripts outside the repo, so regenerating any of them
-    with the transcript command reverts it to seats. For 2026-10-19 the user
-    gave the seating in chat at review — a route the open question below doesn't
-    list: real data, per session, with nothing changed on the sheet. For
-    2026-10-26 the user gave it as `NW`, a seat for each direction, and each
-    board's side from the recap then placed every board, though the pair changed
-    direction three times.
+  - Note: the scoring file records who first sat in each seat, by ACBL player
+    number (travellers.md `#scoring-file`). For a session where we keep our
+    starting direction, the common case, that settles every board; for one where
+    we switch, every board before the switch. Only which partner took which seat
+    after a switch stays unknown.
   - Note: ACBL's live results name a player in every seat, in the BBO hand
     viewer link each board carries, but those names are not the seating. For
     2026-11-28 and 29 the links put the user North in both mornings, as the user
     sat, and East in both afternoons, where the user sat West. They look to seat
     a pair's first-listed player North or East every time.
-  - Open question: which route to take. Seating could be configured beside
-    `player_name` — but a pair changes direction mid-session, as the 2026-08-31
-    session does over boards 13 to 15, so the setting would have to say which
-    seat each player takes in each direction, and it would break unnoticed the
-    first time they swapped. Recording the seat on the sheet would be real data
-    rather than an assumption, at the cost of a change to what gets written
-    down. Reading the scoring file is real data too and changes nothing on the
-    sheet, but it settles seats only up to a switch, and it needs a fetch for
-    the file plus a dependency that reads Access databases.
+  - Note: on 2026-12-08, 25 records were seated from the hand-edited
+    transcripts, each by the one seating whose summary reproduced the
+    transcript's rows. The rest had nothing to recover from: no transcript, no
+    player rows (the teams sessions and those before 2026-10-17), or rows still
+    named by seat (2026-10-12 and 2026-10-15).
+  - Open question: whether reading the file earns its cost — a fetch for the
+    file and a dependency that reads Access databases — against asking the user
+    one question per session.
 - [ ] Name a transcript page for its record's file rather than its session key.
       {#page-by-record-stem}
   - Rationale: `transcript --page` writes `<session_key>.html`, but a sheet

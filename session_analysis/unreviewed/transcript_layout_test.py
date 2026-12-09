@@ -411,6 +411,11 @@ def test_a_cell_s_run_of_pieces_is_one_value_in_plain_text() -> None:
     (Emphasis.GOOD, 'color: #2d74d8'),
     (Emphasis.BAD, 'color: #d73c36'),
     (Emphasis.ASIDE, 'font-style: italic'),
+    (
+      Emphasis.HEADING,
+      'font-weight: bold; white-space: nowrap; font-size: 1.15em; '
+      'display: inline-block; margin-top: 0.35em; color: #5e789c',
+    ),
   ],
 )
 def test_the_page_draws_each_emphasis_in_its_style(

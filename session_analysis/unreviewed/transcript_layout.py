@@ -90,6 +90,9 @@ class Emphasis(enum.Enum):
   BAD = enum.auto()
   # Italic, for a remark about the line above rather than a line of its own.
   ASIDE = enum.auto()
+  # Bold, larger and set a little apart from the line above, for a heading that
+  # opens a run of lines.
+  HEADING = enum.auto()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -315,13 +318,14 @@ _NAME_GAP = '\N{NO-BREAK SPACE}' * 3 + ' '
 
 # How each emphasis is drawn.
 #
-# - The gray, the blue and the red share one brightness, a relative luminance of
-#   about 0.18. That is the only brightness at which a color contrasts equally
-#   with white and with black, about 4.6 to 1 against each, so each stays
-#   readable where a mail program darkens the background in dark mode yet leaves
-#   the colors as written. The blue and the red stop a little short of the most
-#   saturated colors that brightness allows, so that they read as color rather
-#   than glare.
+# - The gray, the blue, the red and the headings' slate share one brightness, a
+#   relative luminance of about 0.18. That is the only brightness at which a
+#   color contrasts equally with white and with black, about 4.6 to 1 against
+#   each, so each stays readable where a mail program darkens the background in
+#   dark mode yet leaves the colors as written. The blue and the red stop a
+#   little short of the most saturated colors that brightness allows, so that
+#   they read as color rather than glare. The slate is a grayed blue, far enough
+#   from the blue that it reads as a heading's color rather than as good news.
 # - Bold rather than semibold: none of the page's fonts comes in a semibold, and
 #   a font without one draws a weight of 600 as bold.
 # - Bold text is also kept whole, since a reader scans for it, so that a
@@ -332,6 +336,12 @@ _EMPHASIS_STYLES: Mapping[Emphasis, str] = {
   Emphasis.GOOD: 'color: #2d74d8',
   Emphasis.BAD: 'color: #d73c36',
   Emphasis.ASIDE: 'font-style: italic',
+  # An inline block, so that the margin above it sets its whole line apart. A
+  # mail program without inline blocks drops only that margin.
+  Emphasis.HEADING: (
+    'font-weight: bold; white-space: nowrap; font-size: 1.15em; '
+    'display: inline-block; margin-top: 0.35em; color: #5e789c'
+  ),
 }
 
 # Set on every line set as a block of its own. The extra spacing between lines

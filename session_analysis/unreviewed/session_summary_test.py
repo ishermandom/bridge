@@ -15,6 +15,7 @@ from decimal import Decimal
 from session_analysis.enums import (
   Direction,
   Penalty,
+  SeatingSource,
   Side,
   Strain,
   Vulnerability,
@@ -27,8 +28,10 @@ from session_analysis.models import (
   PairIdentity,
   Passout,
   PlayedContract,
+  PlayerSeat,
   Result,
   Schedule,
+  Seating,
 )
 from session_analysis.unreviewed.double_dummy_comparison import (
   BoardComparison,
@@ -46,8 +49,9 @@ def _make_board(
   declarer: Direction,
   matchpoints: float | None = None,
   top: float | None = None,
+  our_side: Side = Side.EAST_WEST,
 ) -> Board:
-  """A board we sat East-West on, played in a contract by `declarer`.
+  """A board we sat `our_side` on, played in a contract by `declarer`.
 
   The contract and result are fixed, at values nothing here asserts on: which
   side declared is all the grouping reads from them.
@@ -72,15 +76,29 @@ def _make_board(
     ),
     matchpoints=matchpoints,
     matchpoint_top=top,
-    our_pair=PairIdentity(number='3', side=Side.EAST_WEST),
+    our_pair=PairIdentity(number='3', side=our_side),
   )
 
 
 def _summarize(
-  *boards: Board, comparisons: Mapping[int, BoardComparison] | None = None
+  *boards: Board,
+  comparisons: Mapping[int, BoardComparison] | None = None,
+  seating: Seating | None = None,
 ) -> SessionSummary:
   """The summary of some boards, with no double-dummy counts unless given."""
-  return summarize(boards, comparisons or {})
+  return summarize(boards, comparisons or {}, seating)
+
+
+def _make_seating(player_seats: Mapping[Side, Direction]) -> Seating:
+  """A seating of `First Last` and `Partner Last`: `FL` and `PL`."""
+  return Seating(
+    player='First Last',
+    partner='Partner Last',
+    player_seats={
+      side: PlayerSeat(seat=seat, source=SeatingSource.MANUAL)
+      for side, seat in player_seats.items()
+    },
+  )
 
 
 # --- grouping by role and seat ---
@@ -101,15 +119,16 @@ def test_a_board_we_defended_goes_under_the_seat_that_led() -> None:
   assert not summary.declaring
 
 
-def test_the_seats_are_every_one_we_declared_or_led_from() -> None:
+def test_the_players_are_every_seat_we_declared_or_led_from() -> None:
   summary = _summarize(
     # South declaring puts West on lead.
     _make_board(1, declarer=Direction.SOUTH),
     _make_board(2, declarer=Direction.EAST),
   )
 
-  # In the order they sit round, however the boards fell.
-  assert summary.seats == (Direction.EAST, Direction.WEST)
+  # With no seating, each seat stands in for a player, in the order they sit
+  # round, however the boards fell.
+  assert summary.players == ('E', 'W')
 
 
 def test_a_passed_out_board_counts_only_toward_the_whole_session() -> None:
@@ -123,6 +142,62 @@ def test_a_passed_out_board_counts_only_toward_the_whole_session() -> None:
   assert summary.unplaced == 1
   assert summary.whole_session.boards == 2
   assert summary.declaring == {Direction.EAST: Totals(boards=1)}
+
+
+# --- grouping by player, through a seating ---
+
+
+def test_a_seating_names_the_player_in_the_seat_that_declared() -> None:
+  summary = _summarize(
+    _make_board(1, declarer=Direction.EAST),
+    seating=_make_seating({Side.EAST_WEST: Direction.EAST}),
+  )
+
+  assert summary.declaring == {'FL': Totals(boards=1)}
+
+
+def test_a_seating_names_the_partner_in_the_seat_that_led() -> None:
+  # South declaring puts West, the partner's seat here, on lead.
+  summary = _summarize(
+    _make_board(1, declarer=Direction.SOUTH),
+    seating=_make_seating({Side.EAST_WEST: Direction.EAST}),
+  )
+
+  assert summary.defending == {'PL': Totals(boards=1)}
+
+
+def test_one_player_s_boards_from_both_directions_are_one_group() -> None:
+  summary = _summarize(
+    _make_board(1, declarer=Direction.EAST),
+    _make_board(2, declarer=Direction.NORTH, our_side=Side.NORTH_SOUTH),
+    seating=_make_seating(
+      {Side.EAST_WEST: Direction.EAST, Side.NORTH_SOUTH: Direction.NORTH}
+    ),
+  )
+
+  # The player sat East for one board and North for the other.
+  assert summary.declaring == {'FL': Totals(boards=2)}
+
+
+def test_a_direction_the_seating_does_not_cover_stays_under_its_seat() -> None:
+  summary = _summarize(
+    _make_board(1, declarer=Direction.NORTH, our_side=Side.NORTH_SOUTH),
+    seating=_make_seating({Side.EAST_WEST: Direction.EAST}),
+  )
+
+  assert summary.declaring == {'N': Totals(boards=1)}
+
+
+def test_the_partner_comes_before_the_player() -> None:
+  summary = _summarize(
+    _make_board(1, declarer=Direction.EAST),
+    _make_board(2, declarer=Direction.WEST),
+    seating=_make_seating({Side.EAST_WEST: Direction.EAST}),
+  )
+
+  # However the boards fell: the player declared first here. The transcript is
+  # written for the partner, whose results come first.
+  assert summary.players == ('PL', 'FL')
 
 
 # --- matchpoints ---
