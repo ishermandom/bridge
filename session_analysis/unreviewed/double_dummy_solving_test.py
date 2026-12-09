@@ -28,6 +28,7 @@ from session_analysis.testing.deals import (
 from session_analysis.unreviewed.double_dummy_solving import (
   solve_table,
   tricks_after_each_lead,
+  tricks_after_each_lead_in_deals,
   tricks_after_lead,
 )
 
@@ -157,6 +158,21 @@ def test_each_lead_is_answered_with_what_it_leaves_declarer() -> None:
   }
   assert hearts == {9}
   assert others == {13}
+
+
+def test_many_deals_at_once_answer_as_each_would_alone() -> None:
+  deals = [a_deal_the_lead_decides(), a_suit_to_each_seat()]
+
+  together = tricks_after_each_lead_in_deals(
+    deals, declarer=Direction.SOUTH, strain=Strain.NOTRUMP
+  )
+
+  assert list(together) == [
+    tricks_after_each_lead(
+      deal, declarer=Direction.SOUTH, strain=Strain.NOTRUMP
+    )
+    for deal in deals
+  ]
 
 
 # --- the whole deal's table ---

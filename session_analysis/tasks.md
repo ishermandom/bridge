@@ -822,6 +822,36 @@ comparisons themselves, and what their silences mean, are argued in
   - Open question: whether reading the file earns its cost — a fetch for the
     file and a dependency that reads Access databases — against asking the user
     one question per session.
+- [ ] Judge whether a safe opening lead was findable from the auction.
+      {#lead-simulation}
+  - Rationale: the safe-lead comment says what double dummy found, which can be
+    a lead no one would choose. The user wants to tell "safe, but unfindable"
+    from "a good idea", by dealing the hidden hands consistent with the auction
+    and ranking each lead across the deals.
+  - Note: `python -m session_analysis.unreviewed.lead_simulation RECORD BOARD`
+    does this for any board `unreviewed.lead_inferences` keeps rules for,
+    scoring leads for matchpoints against one another, as the user asked. Rules
+    are kept for 2026-12-07 boards 7, 16 and 18, each settled with the user.
+  - Note: on those boards the double-dummy-safe leads were the simulation's best
+    only on board 7. On 16 and 18 the lead made was at or near the best, and the
+    trick it lost cost no matchpoints against the field — so the safe-lead
+    comment alone points at mistakes that were not made.
+  - Note: the record holds every pass, so each call's seat replays from the
+    dealer; on 2026-12-07, 22 of 24 auctions replayed cleanly.
+  - Note: deferred refinements the user raised, to make once the basic scoring
+    is settled: a slight boost for leads likelier to beat the contract, which
+    pays when the opponents bid too high against the field, and a slight penalty
+    for risky leads whose results split between big gains and big losses.
+  - Open question: how the auction becomes rules in general, rather than by hand
+    per board. Rules for recurring calls could move into shared functions named
+    for the call, the start of a table of call meanings that drafts a board's
+    rules for the user to correct.
+  - Open question: whether the transcript's safe-lead comment should carry the
+    simulation's verdict, once rules can be drafted for any board.
+  - Open question: each lead is scored against every other card in the leader's
+    hand, so a long run of cards that fare alike, such as ♠98763, counts several
+    times among the comparisons. Scoring against distinct leads instead would
+    weigh each choice once; not yet raised with the user.
 - [ ] Name a transcript page for its record's file rather than its session key.
       {#page-by-record-stem}
   - Rationale: `transcript --page` writes `<session_key>.html`, but a sheet
@@ -1093,6 +1123,9 @@ rationale lives in the design docs' open-question sections —
     auctions lacked the dealer's opening pass, and one left an opponent's 1NT
     uncircled; nothing else noticed those three. The fourth kept a pass the
     player had crossed out, which only the two reads' disagreement flagged.
+  - Note: on 2026-12-07, a one-off replay for the lead simulation found boards 3
+    and 19 out of turn: a circled call falling to our seats, or the reverse.
+    Neither has been checked against the sheet yet.
 - [ ] Derive the declarer when the sheet writes every pass.
   - Rationale: models.md `#validation` declines to derive it because passes
     usually go unwritten. With every pass written, the dealer, known from the

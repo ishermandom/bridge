@@ -25,7 +25,7 @@ the two compare directly and their difference is what the opening lead cost.
 
 import functools
 import sys
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 
 from session_analysis import notation
@@ -95,6 +95,9 @@ _SOLVER_STRAINS: Mapping[Strain, endplay.types.Denom] = {
   Strain.SPADES: endplay.types.Denom.spades,
   Strain.NOTRUMP: endplay.types.Denom.nt,
 }
+
+# The most deals the solver accepts in one search of many.
+_DEALS_PER_SEARCH = 200
 
 _SUITS_FROM_SOLVER: Mapping[endplay.types.Denom, Suit] = {
   endplay.types.Denom.clubs: Suit.CLUBS,
@@ -239,11 +242,45 @@ def tricks_after_each_lead(
   raises rather than repeating the check.
   """
   position = _position_on_lead(deal, declarer=declarer, strain=strain)
+  return _declarer_tricks(endplay.dds.solve_board(position))
+
+
+def tricks_after_each_lead_in_deals(
+  deals: Sequence[Deal], *, declarer: Direction, strain: Strain
+) -> Sequence[Mapping[Card, int]]:
+  """`tricks_after_each_lead` for each of many deals, in the order given.
+
+  For example, a thousand deals sharing a leader's hand, as a lead simulation
+  deals them, come back as a thousand mappings from that hand's cards to
+  declarer's tricks. The solver searches many deals at once, on several threads,
+  about three times as fast as one deal at a time.
+
+  Raises:
+    KeyError: if some deal states no hand for some seat.
+    endplay._dds.DDSError: if some deal is malformed.
+  """
+  tricks: list[Mapping[Card, int]] = []
+  for start in range(0, len(deals), _DEALS_PER_SEARCH):
+    positions = [
+      _position_on_lead(deal, declarer=declarer, strain=strain)
+      for deal in deals[start : start + _DEALS_PER_SEARCH]
+    ]
+    tricks.extend(
+      _declarer_tricks(solved)
+      for solved in endplay.dds.solve_all_boards(positions)
+    )
+  return tricks
+
+
+def _declarer_tricks(
+  solved: Iterable[tuple[endplay.types.Card, int]],
+) -> Mapping[Card, int]:
+  """Declarer's tricks after each card the solver scored for the leader."""
   return {
     # The solver counts the tricks of the side to play, which on the opening
     # lead is the defense, so declarer's share is what remains of the thirteen.
     _card_from_solver(card): 13 - defenders_tricks
-    for card, defenders_tricks in endplay.dds.solve_board(position)
+    for card, defenders_tricks in solved
   }
 
 
