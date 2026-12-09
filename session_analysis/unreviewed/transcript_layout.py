@@ -90,8 +90,8 @@ class Emphasis(enum.Enum):
   BAD = enum.auto()
   # Italic, for a remark about the line above rather than a line of its own.
   ASIDE = enum.auto()
-  # Bold, larger and set a little apart from the line above, for a heading that
-  # opens a run of lines.
+  # Bold, larger, in slate small capitals, and set a little apart from the line
+  # above, for a heading that opens a run of lines.
   HEADING = enum.auto()
 
 
@@ -129,14 +129,36 @@ class FullWidthRow:
   content: str | Emphasized
 
 
+@dataclasses.dataclass(frozen=True)
+class ColumnLabel:
+  """A table row labeling one column, its text set over that column's values.
+
+  For example, `ColumnLabel(3, Emphasized('TOP=5 mps', Emphasis.ASIDE))` sets an
+  italic `TOP=5 mps` over the fourth column. Plain text writes it as a row whose
+  other cells are empty, so that it lands in its column when pasted into a
+  spreadsheet. A table allowing notes lines it up with the column's values, past
+  the separator they open with, and leaves the rest of its line empty — a held
+  column without the dots a value would lead across from.
+  """
+
+  # The column's place, counting the first as 0.
+  column: int
+  content: str | Emphasized
+  # Whether the web page sets a gap above the label, so that it reads with the
+  # rows below it rather than with whatever comes before. Plain text, which sets
+  # a blank line between blocks anyway, adds nothing.
+  is_set_apart: bool = False
+
+
 # One piece of a table cell.
 CellPiece = str | Link | Emphasized
 
 # What one cell of a table holds: one piece, or a run of them read as one value.
 Cell = CellPiece | tuple[CellPiece, ...]
 
-# A row of cells, one per column, or one value spanning them all.
-TableRow = tuple[Cell, ...] | FullWidthRow
+# A row of cells, one per column, one value spanning them all, or a label over
+# one column.
+TableRow = tuple[Cell, ...] | FullWidthRow | ColumnLabel
 
 
 @dataclasses.dataclass(frozen=True)
@@ -161,8 +183,20 @@ class Table:
   second_column_width: float | None = None
 
 
-# What a transcript is built from: runs of lines, and tables.
-Block = Paragraph | Table
+@dataclasses.dataclass(frozen=True)
+class Heading:
+  """A heading opening a part of the page, such as `Summary`.
+
+  On the web page it is set as `Emphasis.HEADING` sets a run of text, a little
+  closer to what it heads than to what comes before; in plain text it is a line
+  of its own.
+  """
+
+  text: str
+
+
+# What a transcript is built from: headings, runs of lines, and tables.
+Block = Heading | Paragraph | Table
 
 
 def as_plain_text(blocks: Sequence[Block]) -> Iterator[str]:
@@ -186,7 +220,9 @@ def _plain_lines(blocks: Sequence[Block]) -> Iterator[str]:
   for index, block in enumerate(blocks):
     if index:
       yield ''
-    if isinstance(block, Paragraph):
+    if isinstance(block, Heading):
+      yield block.text
+    elif isinstance(block, Paragraph):
       for line in block.lines:
         yield _line_text(line)
         yield from _link_lines(() if isinstance(line, str) else line)
@@ -195,10 +231,22 @@ def _plain_lines(blocks: Sequence[Block]) -> Iterator[str]:
         if isinstance(row, FullWidthRow):
           yield _text_of(row.content)
         else:
-          yield '\t'.join(_cell_text(cell) for cell in row).rstrip('\t')
+          cells = _cells_of(row, len(block.alignments))
+          yield '\t'.join(_cell_text(cell) for cell in cells).rstrip('\t')
           yield from _link_lines(
-            piece for cell in row for piece in _cell_pieces(cell)
+            piece for cell in cells for piece in _cell_pieces(cell)
           )
+
+
+def _cells_of(
+  row: tuple[Cell, ...] | ColumnLabel, column_count: int
+) -> tuple[Cell, ...]:
+  """A row's cells, a column label's spelled out with the others empty."""
+  if not isinstance(row, ColumnLabel):
+    return row
+  return tuple(
+    row.content if index == row.column else '' for index in range(column_count)
+  )
 
 
 def _line_text(line: Line) -> str:
@@ -288,6 +336,10 @@ _FONT = 'font-family: Calibri, Carlito, Arial, Helvetica, sans-serif'
 # Set on every paragraph.
 _PARAGRAPH_STYLE = f'margin: 0 0 1em; {_FONT}'
 
+# Set on every heading's paragraph: a little space above, and less below, so
+# that a heading sits with what it heads.
+_HEADING_PARAGRAPH_STYLE = f'margin: 0.6em 0 0.3em; {_FONT}'
+
 # Set on every cell. The padding keeps a gap of a word or so between columns,
 # wide enough that two columns of numbers never read as one. `nowrap` stops an
 # auction wrapping inside its cell.
@@ -336,11 +388,12 @@ _EMPHASIS_STYLES: Mapping[Emphasis, str] = {
   Emphasis.GOOD: 'color: #2d74d8',
   Emphasis.BAD: 'color: #d73c36',
   Emphasis.ASIDE: 'font-style: italic',
-  # An inline block, so that the margin above it sets its whole line apart. A
-  # mail program without inline blocks drops only that margin.
+  # Small capitals throughout, initials included: `all-small-caps` sets the
+  # capitals small too. A mail program without it shows ordinary capitals. The
+  # space around a heading is the blocks' and rows' to give, not the run's.
   Emphasis.HEADING: (
-    'font-weight: bold; white-space: nowrap; font-size: 1.15em; '
-    'display: inline-block; margin-top: 0.35em; color: #5e789c'
+    'font-weight: bold; white-space: nowrap; font-size: 1.4em; '
+    'color: #5e789c; font-variant: all-small-caps; letter-spacing: 0.04em'
   ),
 }
 
@@ -348,6 +401,11 @@ _EMPHASIS_STYLES: Mapping[Emphasis, str] = {
 # helps the eye follow a long run of them across, and a note opened under a line
 # by Enter takes the same spacing.
 _LINE_STYLE = f'{_FONT}; line-height: 1.4'
+
+# Added to a line set apart from those above it. The margin collapses into the
+# one the block above already leaves, so the gap is this wide rather than the
+# sum of the two.
+_SET_APART = 'margin-top: 1.4em'
 
 # What ends every line set as a block of its own. An editor gives the text typed
 # after Enter the style of the character before the caret, so a line ending in
@@ -416,12 +474,21 @@ _ARIAL_WIDTHS: Mapping[str, float] = {
 
 
 def _block_html(block: Block) -> str:
-  """One block as markup: a paragraph of lines, or a table.
+  """One block as markup: a heading, a paragraph of lines, or a table.
 
   A table that allows notes between its rows is set as lines of text instead.
+  Any line that ends on emphasized text ends on `_PLAIN_LINE_END` as well, so
+  that a reader's note typed after it is plain.
   """
+  if isinstance(block, Heading):
+    heading = _html_of(Emphasized(block.text, Emphasis.HEADING))
+    return (
+      f'<p style="{_HEADING_PARAGRAPH_STYLE}">{heading}{_PLAIN_LINE_END}</p>'
+    )
   if isinstance(block, Paragraph):
-    lines = '<br>\n'.join(_line_html(line) for line in block.lines)
+    lines = '<br>\n'.join(
+      _line_html(line) + _plain_end_after(line) for line in block.lines
+    )
     return f'<p style="{_PARAGRAPH_STYLE}">{lines}</p>'
   if block.allows_notes_between_rows:
     return _noted_table_html(block)
@@ -439,6 +506,18 @@ def _line_html(line: Line) -> str:
   if isinstance(line, str):
     return html.escape(line)
   return ''.join(_html_of(piece) for piece in line)
+
+
+def _plain_end_after(line: Line) -> str:
+  """`_PLAIN_LINE_END` for a paragraph line ending on emphasized text, or ''.
+
+  A line ending on plain text needs nothing: a note typed after it is plain
+  already.
+  """
+  ends_emphasized = not isinstance(line, str) and isinstance(
+    line[-1] if line else None, Emphasized
+  )
+  return _PLAIN_LINE_END if ends_emphasized else ''
 
 
 def _html_of(piece: Piece) -> str:
@@ -469,14 +548,26 @@ def _noted_table_html(table: Table) -> str:
   one line of a paragraph, Enter would split the paragraph instead, and its
   margin would set the two halves apart.
   """
-  rows = [row for row in table.rows if not isinstance(row, FullWidthRow)]
+  # A label counts toward its column's width, as a value would.
+  rows = [
+    _cells_of(row, len(table.alignments))
+    for row in table.rows
+    if not isinstance(row, FullWidthRow)
+  ]
   widths = _column_widths(table, rows)
   markup = '\n'.join(
-    f'<div style="{_LINE_STYLE}">'
+    f'<div style="{_line_style(row)}">'
     f'{_noted_row_html(row, table, widths)}{_PLAIN_LINE_END}</div>'
     for row in table.rows
   )
   return f'<div style="margin: 0 0 1em">\n{markup}\n</div>'
+
+
+def _line_style(row: TableRow) -> str:
+  """The style of the line a row of a table allowing notes is set as."""
+  if isinstance(row, ColumnLabel) and row.is_set_apart:
+    return f'{_LINE_STYLE}; {_SET_APART}'
+  return _LINE_STYLE
 
 
 def _column_widths(
@@ -487,17 +578,23 @@ def _column_widths(
   A column's width counts the separator its cells open with, so that an empty
   cell, which has none, still fills its column.
   """
-  separator = ''.join(_text_of(piece) for piece in _VALUE_SEPARATOR)
   widths: dict[int, float] = {}
   for index, column in enumerate(zip(*rows, strict=True)):
     # A held column has its own width.
     if index == 1 and table.second_column_width:
       continue
-    opening = separator if index >= _first_separated_column(table) else ''
-    widths[index] = _arial_width(opening) + max(
+    opening = (
+      _separator_width() if index >= _first_separated_column(table) else 0.0
+    )
+    widths[index] = opening + max(
       _arial_width(_cell_text(cell)) for cell in column
     )
   return widths
+
+
+def _separator_width() -> float:
+  """How wide the separator between two values is drawn, in em."""
+  return _arial_width(''.join(_text_of(piece) for piece in _VALUE_SEPARATOR))
 
 
 def _first_separated_column(table: Table) -> int:
@@ -529,6 +626,8 @@ def _noted_row_html(
   """
   if isinstance(row, FullWidthRow):
     return _html_of(row.content)
+  if isinstance(row, ColumnLabel):
+    return _column_label_html(row, table, widths)
   name, *values = row
   markup = _fitted_cell_html(_cell_pieces(name), widths[0]) + _NAME_GAP
   for index, value in enumerate(values, start=1):
@@ -539,6 +638,37 @@ def _noted_row_html(
     if index >= _first_separated_column(table) and _cell_text(value):
       pieces = (*_VALUE_SEPARATOR, *pieces)
     markup += _fitted_cell_html(pieces, widths[index])
+  return markup
+
+
+def _column_label_html(
+  label: ColumnLabel, table: Table, widths: Mapping[int, float]
+) -> str:
+  """A column label as a line, its text over the column's values.
+
+  The cells before and after it are held empty to their widths, so that the
+  label lands where its column does. The label starts where the column's values
+  do, past the separator they open with, which it leaves out: a separator before
+  a label would read as a value. A held column is left blank, without the dots
+  that lead across from a value.
+  """
+  markup = _fitted_cell_html((), widths[0]) + _NAME_GAP
+  for index in range(1, len(table.alignments)):
+    if index == 1 and table.second_column_width:
+      width = _in_em(table.second_column_width)
+      markup += f'<span style="{_HELD_STYLE}; width: {width}"></span>'
+      markup += _NAME_GAP
+    elif index != label.column:
+      markup += _fitted_cell_html((), widths[index])
+    else:
+      indent = (
+        _separator_width() if index >= _first_separated_column(table) else 0.0
+      )
+      markup += (
+        f'<span style="{_FITTED_STYLE}; min-width: '
+        f'{_in_em(widths[index] - indent)}; padding-left: {_in_em(indent)}">'
+        f'{_line_html(_cell_pieces(label.content))}</span>'
+      )
   return markup
 
 
@@ -580,10 +710,18 @@ def _row_html(row: TableRow, alignments: Sequence[Alignment]) -> str:
       f'{text}</td></tr>'
     )
 
+  # A cell takes no margin, so a label's gap above is padding instead.
+  gap = (
+    '; padding-top: 1.4em'
+    if isinstance(row, ColumnLabel) and row.is_set_apart
+    else ''
+  )
   cells = ''.join(
-    f'<td style="{_CELL_STYLE}; text-align: {alignment}">'
+    f'<td style="{_CELL_STYLE}{gap}; text-align: {alignment}">'
     f'{_cell_html(cell)}</td>'
-    for cell, alignment in zip(row, alignments, strict=True)
+    for cell, alignment in zip(
+      _cells_of(row, len(alignments)), alignments, strict=True
+    )
   )
   return f'<tr>{cells}</tr>'
 

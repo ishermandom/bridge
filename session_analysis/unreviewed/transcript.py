@@ -67,8 +67,8 @@ ours that cost two tricks, of which the defense won one back — still a trick
 down on what the deal offered, not recovered from.
 
 Where a lead of ours cost tricks, a comment line under the board names the leads
-that would have cost none, as a partner would say them: `- DD safe opening
-leads: any spade`. `lead_spelling` says how a set of cards becomes that phrase.
+that would have cost none, as a partner would say them: `- DD lead: any spade`.
+`lead_spelling` says how a set of cards becomes that phrase.
 
 Both counts rest on what reconciliation writes onto a board from its travellers:
 the deal, and the double-dummy table solved from it when the capture was stored.
@@ -76,22 +76,27 @@ So both columns stand empty for a board no traveller reached, and are absent
 altogether from a session none has reached — `double_dummy_comparison` carries
 what their silences mean.
 
-The summary above the boards totals the matchpoints and both columns over the
-groups `session_summary` defines, and the boards follow in the same groups and
-order, each under a short heading:
+The page runs in parts, each under a heading of one style — slate small
+capitals, a size up from the text — so that a reader skimming finds each part by
+its heading alone. Under `Summary`, a line per player waits for that player's
+own count of errors, and the matchpoints and both columns are totalled over the
+groups `session_summary` defines, any caveats in italics beneath. The boards
+follow in the same groups and order, each under a short heading, after the top
+they were scored against, set in italics over their column of matchpoints:
 
 ```text
+                                                        TOP=5 mps
 PL declaring
-#1    (1D) 1H (2C) 3H (4D) 4H (5D) 5HE+5    lead AoC    ...
-#4    1S 2C 4SE-2    lead 2oD    ...
+#1    (1D) 1H (2C) 3H (4D) 4H (5D) 5HE+5    lead AoC    5 mps (100%)    ...
+#4    1S 2C 4SE-2                          lead 2oD    0 mps (0%)      ...
 ```
 
 Within a section the boards keep their order, and a board no group takes —
-passed out, say — follows under `Other hands`. The table below the boards lists
-each board's contract and score twice, under `Actual` and `Can Do`, beside an
-empty `Action`, so that the reader can fill in what a better action would have
-scored. The line above that table leaves blanks, in square brackets, for where
-the better score would have placed.
+passed out, say — follows under `Other hands`. Last, under `What we could have
+done`, a table lists each board's contract and score twice, under `Actual` and
+`Can Do`, beside an empty `Action`, so that the reader can fill in what a better
+action would have scored. The line above that table leaves blanks, in square
+brackets, for where the better score would have placed.
 
 Two kinds of link lead out to what the transcript cannot hold itself. A line
 under the header links each recap published for the session — the ACBL's and the
@@ -136,9 +141,11 @@ from session_analysis.unreviewed.transcript_layout import (
   Alignment,
   Block,
   Cell,
+  ColumnLabel,
   Emphasis,
   Emphasized,
   FullWidthRow,
+  Heading,
   Line,
   Link,
   LinkList,
@@ -212,6 +219,10 @@ _HUNDREDTHS = Decimal('0.01')
 # left for the dots that lead across to the lead. A longer auction wraps.
 _AUCTION_WIDTH = 16.75
 
+# Where a board's line sets its matchpoints, counting its number as the first
+# cell: `_board_cells` lays the line out.
+_MATCHPOINTS_COLUMN = 3
+
 
 def transcript_of(session: Session) -> Sequence[Block]:
   """The whole of one session, as blocks `transcript_layout` lays out.
@@ -227,12 +238,12 @@ def transcript_of(session: Session) -> Sequence[Block]:
 
   comparisons = double_dummy_comparison.compare_boards(session)
   summary = session_summary.summarize(played, comparisons, session.seating)
+  summarized = [*_error_lines(summary), *_summary_blocks(summary)]
   return (
     header,
-    *_error_lines(summary),
-    *_summary_blocks(summary),
-    Paragraph(('Please see below . .',)),
-    Paragraph(('_____________',)),
+    # A heading over nothing would mislead, so a session with nothing to
+    # summarize has none.
+    *([Heading('Summary'), *summarized] if summarized else []),
     _board_table(played, comparisons, summary, session.seating),
     *_could_have_blocks(played, summary),
   )
@@ -317,7 +328,7 @@ def _error_lines(summary: session_summary.SessionSummary) -> Iterator[Block]:
 
 
 def _summary_blocks(summary: session_summary.SessionSummary) -> Iterator[Block]:
-  """The session's totals as a table, its caveats, and the matchpoint top.
+  """The session's totals as a table, then its caveats.
 
   The table runs a section per role and then the net, a blank line between. A
   role's section opens on its total, and the rows below break that total down by
@@ -379,11 +390,14 @@ def _summary_blocks(summary: session_summary.SessionSummary) -> Iterator[Block]:
     rows.extend(section)
   yield Table(alignments=columns.alignments(), rows=tuple(rows))
 
-  notes = tuple(_summary_notes(summary, columns))
+  # In italics on the web page, as asides to the table, like the comments under
+  # the boards.
+  notes = tuple(
+    (Emphasized(note, Emphasis.ASIDE),)
+    for note in _summary_notes(summary, columns)
+  )
   if notes:
     yield Paragraph(notes)
-  if summary.tops:
-    yield Paragraph((f'TOP={_spell_tops(summary.tops)}',))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -504,6 +518,14 @@ def _board_table(
   set width.
   """
   rows: list[TableRow] = []
+  # The top the boards were scored against opens the table, over the column of
+  # matchpoints it scales: set well apart from the summary above and close
+  # against the first heading below, so that it reads as the boards' context
+  # rather than as the summary's last line. Italic, as context for reading the
+  # scores rather than a score itself.
+  if summary.tops:
+    top = Emphasized(f'TOP={_spell_tops(summary.tops)} mps', Emphasis.ASIDE)
+    rows.append(ColumnLabel(_MATCHPOINTS_COLUMN, top, is_set_apart=True))
   for index, section in enumerate(_board_sections(boards, summary, seating)):
     # A blank line sets each section off from the one before.
     if index:
@@ -678,7 +700,7 @@ def _could_have_blocks(
   if not summary.whole_session.scored:
     return
 
-  yield Paragraph(('Here is what we could have done . .',))
+  yield Heading('What we could have done')
   # Where the revised score would have placed, for the reader to fill in from
   # the club's standings.
   standing = (
@@ -907,13 +929,11 @@ def _spell_lead(lead: Lead | None) -> str:
 def _spell_safe_leads(safe_leads: double_dummy_comparison.SafeLeads) -> str:
   """The leads that would have cost nothing, as a comment line under a board.
 
-  For example, `- DD safe opening leads: any spade`. The dash marks it as a
-  comment, as it does the solver link's address in plain text, and `DD` says
-  whose judgment of safe it is: the double dummy's, which sees all four hands.
+  For example, `- DD lead: any spade`. The dash marks it as a comment, as it
+  does the solver link's address in plain text, and `DD` says whose judgment of
+  safe it is: the double dummy's, which sees all four hands.
   """
-  return (
-    f'- DD safe opening leads: {lead_spelling.spell_safe_leads(safe_leads)}'
-  )
+  return f'- DD lead: {lead_spelling.spell_safe_leads(safe_leads)}'
 
 
 def _spell_matchpoints(matchpoints: float | None) -> str:

@@ -7,9 +7,11 @@ import pytest
 from session_analysis.unreviewed.transcript_layout import (
   Alignment,
   Block,
+  ColumnLabel,
   Emphasis,
   Emphasized,
   FullWidthRow,
+  Heading,
   Link,
   LinkList,
   Paragraph,
@@ -282,6 +284,92 @@ def test_the_column_after_a_held_one_opens_with_no_separator() -> None:
   assert page.count('\N{MIDDLE DOT}') == 1
 
 
+def test_a_paragraph_line_ending_emphasized_ends_on_a_plain_character() -> None:
+  paragraph = Paragraph((('#5 ', Emphasized('DD+1', Emphasis.GOOD)),))
+
+  page = as_web_page('Monday Pairs', [[paragraph]])
+
+  # As for a line of a table allowing notes: a note typed after it is plain.
+  assert '>DD+1</span>\N{HAIR SPACE}</p>' in page
+
+
+def _label_line(page: str, label: str) -> str:
+  """The line of a page's table that holds `label`, as markup."""
+  start = page.rindex('<div', 0, page.index(label))
+  return page[start : page.index('</div>', start)]
+
+
+def test_a_column_label_is_written_in_its_column_in_plain_text() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(ColumnLabel(2, 'TOP=8'), ('#5', '1C', '4.5 mps', 'DD+1')),
+  )
+
+  # Empty cells before it, so that it pastes into its column of a spreadsheet.
+  assert list(as_plain_text([table])) == [
+    '\t\tTOP=8',
+    '#5\t1C\t4.5 mps\tDD+1',
+  ]
+
+
+def test_a_column_label_set_apart_has_a_gap_above_it_on_the_page() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(
+      ColumnLabel(2, 'TOP=8', is_set_apart=True),
+      ('#5', '1C', '4.5 mps', 'DD+1'),
+    ),
+    allows_notes_between_rows=True,
+  )
+
+  page = as_web_page('Monday Pairs', [[table]])
+
+  assert 'line-height: 1.4; margin-top: 1.4em">' in _label_line(page, 'TOP=8')
+
+
+def test_a_column_label_takes_no_separator_on_the_page() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(ColumnLabel(2, 'TOP=8'), ('#5', '1C', '4.5 mps', 'DD+1')),
+    allows_notes_between_rows=True,
+  )
+
+  page = as_web_page('Monday Pairs', [[table]])
+
+  # A separator before a label would read as a value beside it.
+  assert '\N{MIDDLE DOT}' not in _label_line(page, 'TOP=8')
+
+
+def test_a_column_label_leaves_a_held_column_without_dots() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(ColumnLabel(2, 'TOP=8'), ('#5', '1C', '4.5 mps', 'DD+1')),
+    allows_notes_between_rows=True,
+    second_column_width=10,
+  )
+
+  page = as_web_page('Monday Pairs', [[table]])
+
+  assert 'dotted' not in _label_line(page, 'TOP=8')
+
+
+def test_a_heading_is_a_line_of_its_own_in_plain_text() -> None:
+  blocks: list[Block] = [Heading('Summary'), Paragraph(('TOP=8',))]
+
+  assert list(as_plain_text(blocks)) == ['Summary', '', 'TOP=8']
+
+
+def test_the_page_sets_a_heading_in_the_heading_emphasis() -> None:
+  page = as_web_page('Monday Pairs', [[Heading('Summary')]])
+
+  assert (
+    '<span style="font-weight: bold; white-space: nowrap; font-size: 1.4em; '
+    'color: #5e789c; '
+    'font-variant: all-small-caps; letter-spacing: 0.04em">Summary</span>'
+    '\N{HAIR SPACE}</p>'
+  ) in page
+
+
 def test_a_line_ends_on_a_character_with_no_emphasis() -> None:
   table = Table(
     alignments=(Alignment.LEFT, Alignment.LEFT),
@@ -413,8 +501,9 @@ def test_a_cell_s_run_of_pieces_is_one_value_in_plain_text() -> None:
     (Emphasis.ASIDE, 'font-style: italic'),
     (
       Emphasis.HEADING,
-      'font-weight: bold; white-space: nowrap; font-size: 1.15em; '
-      'display: inline-block; margin-top: 0.35em; color: #5e789c',
+      'font-weight: bold; white-space: nowrap; font-size: 1.4em; '
+      'color: #5e789c; '
+      'font-variant: all-small-caps; letter-spacing: 0.04em',
     ),
   ],
 )
@@ -425,7 +514,7 @@ def test_the_page_draws_each_emphasis_in_its_style(
 
   page = as_web_page('Monday Pairs', [[paragraph]])
 
-  assert f'>#5 <span style="{style}">DD+1</span></p>' in page
+  assert f'>#5 <span style="{style}">DD+1</span>' in page
 
 
 def test_the_page_draws_each_piece_of_a_table_cell_s_run() -> None:

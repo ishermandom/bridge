@@ -13,8 +13,7 @@ is for is finding records on disk, so a stream would test something else.
 """
 
 import datetime
-import itertools
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -56,7 +55,12 @@ from session_analysis.models import (
 from session_analysis.private_paths import PrivateTree
 from session_analysis.testing import provenance
 from session_analysis.testing.deals import a_deal_the_lead_decides
-from session_analysis.unreviewed.transcript import main, render_session
+from session_analysis.unreviewed.transcript import (
+  main,
+  render_session,
+  transcript_of,
+)
+from session_analysis.unreviewed.transcript_layout import Table, as_plain_text
 
 
 def _make_number(number: int) -> BoardNumber:
@@ -227,34 +231,38 @@ def _make_table(
 
 def _board_line(board: Board) -> str:
   """The one board line a single-board session renders to."""
-  return _board_line_of(render_session(_make_session(board)))
+  return _first_board_line(_make_session(board))
 
 
-# The line separating the summary from the boards.
-_RULE = '_____________'
+def _board_table_lines(session: Session) -> list[str]:
+  """The lines of the transcript's table of boards, in plain text.
+
+  The table is found among the transcript's blocks as the one allowing notes
+  between its rows, rather than by the lines around it: the summary above it and
+  the could-have table below it both come and go with the session.
+  """
+  table = next(
+    block
+    for block in transcript_of(session)
+    if isinstance(block, Table) and block.allows_notes_between_rows
+  )
+  return list(as_plain_text([table]))
 
 
-def _board_line_of(lines: Iterable[str]) -> str:
+def _first_board_line(session: Session) -> str:
   """The first board's line — the only one, in the sessions built here.
 
-  Every test that reaches for this builds a single-board session, so the first
-  board line is the only one.
-
-  A transcript runs its header and summary, then a rule of underscores and a
-  blank, then the boards. The line just past the rule's blank is therefore the
-  first board, or the heading of its section where we were placed on it. Neither
-  end of the transcript would do, since the summary sits above the boards and
-  the could-have table below them. Nor would matching the `#` a board line
-  usually opens with — a board number that did not parse writes its
+  A board's line is the one kind of line in the table that opens on a cell and
+  goes on past it: a section heading has no tab in it, and the top over the
+  matchpoints opens on empty cells. Matching the `#` a board line usually opens
+  with would not do, since a board number that did not parse writes its
   transcription there instead.
   """
-  from_rule = itertools.dropwhile(lambda line: line != _RULE, lines)
-  next(from_rule)  # the rule itself
-  next(from_rule)  # the blank line under it
-  line = next(from_rule)
-  # A section's heading, such as `E declaring`, is the one kind of line with no
-  # tab in it: a board's line always has a cell past its number.
-  return line if '\t' in line else next(from_rule)
+  return next(
+    line
+    for line in _board_table_lines(session)
+    if '\t' in line and not line.startswith('\t')
+  )
 
 
 def _lines_of(session: Session) -> str:
@@ -858,8 +866,9 @@ def test_the_page_sets_the_boards_as_lines_and_the_rest_as_tables(
     ),
   )
   page = _page_of(record)
-  # Lines, so that a partner replying can write notes between the boards.
-  assert page.count('line-height: 1.4">') == 2
+  # Lines, so that a partner replying can write notes between the boards: one
+  # for each board, and one for the top above them.
+  assert page.count('line-height: 1.4') == 3
   assert '>#5</span>' in page
   assert '>#6</span>' in page
   # The summary's table and the could-have table.
@@ -996,8 +1005,9 @@ def test_the_page_draws_a_section_heading_bold_and_larger(
   page = _page_of(_write_record(tmp_path, _make_session(board)))
 
   assert (
-    '<span style="font-weight: bold; white-space: nowrap; font-size: 1.15em; '
-    'display: inline-block; margin-top: 0.35em; color: #5e789c">'
+    '<span style="font-weight: bold; white-space: nowrap; font-size: 1.4em; '
+    'color: #5e789c; '
+    'font-variant: all-small-caps; letter-spacing: 0.04em">'
     'E declaring</span>'
   ) in page
 
@@ -1153,7 +1163,7 @@ def _comparison_line(
       ),
     )
   )
-  return _board_line_of(render_session(session))
+  return _first_board_line(session)
 
 
 def test_a_board_that_went_our_way_shows_a_positive_count() -> None:
@@ -1206,7 +1216,7 @@ def test_a_board_carrying_no_table_is_not_compared() -> None:
     )
   )
 
-  assert 'DD' not in _board_line_of(render_session(session))
+  assert 'DD' not in _first_board_line(session)
 
 
 def test_the_play_column_is_solved_rather_than_read_from_the_table() -> None:
@@ -1263,11 +1273,12 @@ def test_a_lead_of_ours_that_cost_tricks_gets_a_comment_on_the_safe_ones() -> (
     ),
   )
 
-  lines = list(render_session(_make_session(board)))
+  session = _make_session(board)
 
-  under_board = lines[lines.index(_board_line_of(lines)) + 1 :]
+  lines = _board_table_lines(session)
+  under_board = lines[lines.index(_first_board_line(session)) + 1 :]
   # The solver link's address comes first, then the safe leads.
-  assert under_board[1] == '- DD safe opening leads: any heart'
+  assert under_board[1] == '- DD lead: any heart'
 
 
 def test_a_costly_lead_by_the_opponents_gets_no_comment() -> None:
@@ -1286,7 +1297,7 @@ def test_a_costly_lead_by_the_opponents_gets_no_comment() -> None:
 
   lines = render_session(_make_session(board))
 
-  assert not [line for line in lines if 'safe opening leads' in line]
+  assert not [line for line in lines if 'DD lead' in line]
 
 
 def test_a_blank_line_closes_off_a_board_s_comments() -> None:
@@ -1315,7 +1326,7 @@ def test_a_blank_line_closes_off_a_board_s_comments() -> None:
 
   lines = list(render_session(_make_session(costly_lead, plain)))
 
-  comment = lines.index('- DD safe opening leads: any heart')
+  comment = lines.index('- DD lead: any heart')
   assert lines[comment + 1] == ''
   assert lines[comment + 2].startswith('#6\t')
 
@@ -1337,7 +1348,7 @@ def test_a_comment_ending_the_boards_is_followed_by_no_extra_blank() -> None:
 
   # With no matchpoints there is no could-have table below the boards, so the
   # comment is the transcript's last line: no blank row trails it.
-  assert lines[-1] == '- DD safe opening leads: any heart'
+  assert lines[-1] == '- DD lead: any heart'
 
 
 def test_a_session_no_traveller_has_reached_says_so() -> None:
@@ -1384,11 +1395,12 @@ def _make_placed_board(
   )
 
 
-def _first_cells_under_rule(session: Session) -> list[str]:
-  """Each line under the rule as far as its first tab: a heading or a number."""
-  lines = list(render_session(session))
-  under_rule = lines[lines.index(_RULE) + 2 :]
-  return [line.split('\t')[0] for line in under_rule]
+def _first_cells_of_board_table(session: Session) -> list[str]:
+  """Each line of the boards' table as far as its first tab.
+
+  That is a heading, a board's number, or nothing for a blank line.
+  """
+  return [line.split('\t')[0] for line in _board_table_lines(session)]
 
 
 def test_the_boards_follow_in_a_section_for_each_summary_row() -> None:
@@ -1398,7 +1410,7 @@ def test_the_boards_follow_in_a_section_for_each_summary_row() -> None:
     _make_placed_board(2, declarer=Direction.SOUTH),
   )
 
-  assert _first_cells_under_rule(session) == [
+  assert _first_cells_of_board_table(session) == [
     'E declaring',
     '#1',
     '',
@@ -1418,7 +1430,7 @@ def test_a_board_no_section_takes_comes_last_under_other_hands() -> None:
   )
 
   # Board 1 was played first, but no one of ours declared or led it.
-  assert _first_cells_under_rule(session) == [
+  assert _first_cells_of_board_table(session) == [
     'E declaring',
     '#2',
     '',
@@ -1431,7 +1443,7 @@ def test_a_session_placing_no_board_has_no_headings() -> None:
   # Reconciliation never placed us, so no board has a section to go under.
   session = _make_session(_make_board(5, auction=[_make_bid(1, Strain.CLUBS)]))
 
-  assert _first_cells_under_rule(session) == ['#5']
+  assert _first_cells_of_board_table(session) == ['#5']
 
 
 def test_a_seating_heads_each_section_with_a_player_s_initials() -> None:
@@ -1452,7 +1464,7 @@ def test_a_seating_heads_each_section_with_a_player_s_initials() -> None:
 
   headings = [
     cell
-    for cell in _first_cells_under_rule(session)
+    for cell in _first_cells_of_board_table(session)
     if cell and not cell.startswith('#')
   ]
   # The partner's section comes first.
@@ -1536,12 +1548,55 @@ def test_each_seat_of_ours_gets_a_line_for_its_errors() -> None:
   assert 'E error =\nW error =' in lines
 
 
-def test_the_summary_names_the_top() -> None:
+def test_the_summary_comes_under_its_heading() -> None:
   session = _make_session(
     _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8)
   )
 
-  assert 'TOP=8' in _lines_of(session)
+  lines = list(render_session(session))
+
+  assert lines.index('Summary') < lines.index('E error =')
+
+
+def test_a_session_with_nothing_to_summarize_has_no_summary_heading() -> None:
+  # No matchpoints, no double-dummy counts, and no seat of ours to total under.
+  session = _make_session(_make_board(5, auction=[_make_bid(1, Strain.CLUBS)]))
+
+  assert 'Summary' not in list(render_session(session))
+
+
+def test_the_top_opens_the_boards() -> None:
+  session = _make_session(
+    _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8)
+  )
+
+  # Over the matchpoints, the fourth column.
+  assert _board_table_lines(session)[0] == '\t\t\tTOP=8 mps'
+
+
+def test_the_page_sets_the_top_apart_from_the_summary_above(
+  tmp_path: Path,
+) -> None:
+  session = _make_session(
+    _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8)
+  )
+
+  page = _page_of(_write_record(tmp_path, session))
+
+  # A line of the boards' own, with a gap above it.
+  label = page.index('TOP=8')
+  top_line = page[page.rindex('<div', 0, label) : label]
+  assert 'line-height: 1.4; margin-top: 1.4em">' in top_line
+
+
+def test_the_page_sets_the_top_in_italics(tmp_path: Path) -> None:
+  session = _make_session(
+    _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8)
+  )
+
+  page = _page_of(_write_record(tmp_path, session))
+
+  assert '<span style="font-style: italic">TOP=8 mps</span>' in page
 
 
 def test_a_percentage_rounds_a_half_up() -> None:
@@ -1598,7 +1653,29 @@ def test_a_board_left_out_of_the_matchpoints_is_noted() -> None:
   ) in lines
 
 
+def test_the_page_sets_the_summary_s_notes_in_italics(tmp_path: Path) -> None:
+  session = _make_session(
+    _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8),
+    _make_scored_board(2, declarer=Direction.EAST, matchpoints=None, top=8),
+  )
+
+  page = _page_of(_write_record(tmp_path, session))
+
+  assert '<span style="font-style: italic">(1 hand had no matchpoints' in page
+
+
 # --- what the session could have scored ---
+
+
+def test_the_could_have_table_comes_under_its_heading() -> None:
+  session = _make_session(
+    _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8)
+  )
+
+  lines = list(render_session(session))
+
+  heading = lines.index('What we could have done')
+  assert lines[heading + 2].startswith('[place overall]')
 
 
 def test_the_could_have_table_starts_each_board_at_its_actual_score() -> None:
