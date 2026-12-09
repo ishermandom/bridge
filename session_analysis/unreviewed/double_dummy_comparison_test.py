@@ -36,7 +36,11 @@ from session_analysis.models import (
   SolvedDoubleDummyTricks,
 )
 from session_analysis.testing import provenance
-from session_analysis.testing.deals import a_suit_to_each_seat, whole_suit
+from session_analysis.testing.deals import (
+  a_deal_the_lead_decides,
+  a_suit_to_each_seat,
+  whole_suit,
+)
 from session_analysis.unreviewed.double_dummy_comparison import compare_boards
 
 
@@ -474,3 +478,125 @@ def test_a_malformed_deal_is_not_compared() -> None:
   # Three seats hold no hand at all, which `deal_checks` reports; solving it
   # would only raise.
   assert _after_lead(session) == {}
+
+
+# --- the leads that would have been safe ---
+
+
+def _safe_leads(session: Session) -> Mapping[int, frozenset[Card]]:
+  """The safe leads named on each board, where any were."""
+  return {
+    number: comparison.safe_leads.cards
+    for number, comparison in compare_boards(session).items()
+    if comparison.safe_leads
+  }
+
+
+def test_a_lead_of_ours_that_cost_tricks_names_the_leads_that_would_not() -> (
+  None
+):
+  # In `a_deal_the_lead_decides`, West's hearts hold South to nine in notrump
+  # and anything else gives South all thirteen. We sat East-West and West led a
+  # spade.
+  session = _make_session(
+    _make_board(
+      5,
+      declarer=Direction.SOUTH,
+      our_side=Side.EAST_WEST,
+      strain=Strain.NOTRUMP,
+      tricks_taken=13,
+      table=_make_table(
+        declarer=Direction.SOUTH, strain=Strain.NOTRUMP, tricks=9
+      ),
+      deal=a_deal_the_lead_decides(),
+      opening_lead=Card(rank=Rank.TWO, suit=Suit.SPADES),
+    )
+  )
+
+  assert _safe_leads(session) == {
+    5: frozenset(
+      Card(rank=rank, suit=Suit.HEARTS)
+      for rank in (Rank.ACE, Rank.KING, Rank.QUEEN, Rank.JACK)
+    )
+  }
+
+
+def test_the_safe_leads_come_with_the_hand_they_were_chosen_from() -> None:
+  session = _make_session(
+    _make_board(
+      5,
+      declarer=Direction.SOUTH,
+      our_side=Side.EAST_WEST,
+      strain=Strain.NOTRUMP,
+      tricks_taken=13,
+      table=_make_table(
+        declarer=Direction.SOUTH, strain=Strain.NOTRUMP, tricks=9
+      ),
+      deal=a_deal_the_lead_decides(),
+      opening_lead=Card(rank=Rank.TWO, suit=Suit.SPADES),
+    )
+  )
+
+  safe_leads = compare_boards(session)[5].safe_leads
+
+  # West, on South's left, led.
+  assert safe_leads
+  assert safe_leads.hand == a_deal_the_lead_decides().hands[Direction.WEST]
+
+
+def test_a_lead_that_held_declarer_to_the_count_names_no_safe_leads() -> None:
+  session = _make_session(
+    _make_board(
+      5,
+      declarer=Direction.SOUTH,
+      our_side=Side.EAST_WEST,
+      strain=Strain.NOTRUMP,
+      tricks_taken=9,
+      table=_make_table(
+        declarer=Direction.SOUTH, strain=Strain.NOTRUMP, tricks=9
+      ),
+      deal=a_deal_the_lead_decides(),
+      opening_lead=Card(rank=Rank.ACE, suit=Suit.HEARTS),
+    )
+  )
+
+  assert _safe_leads(session) == {}
+
+
+def test_a_costly_lead_by_the_opponents_names_no_safe_leads() -> None:
+  # The first board above, but with us declaring: the spade lead that gave South
+  # thirteen tricks was the opponents' to make, not ours.
+  session = _make_session(
+    _make_board(
+      5,
+      declarer=Direction.SOUTH,
+      our_side=Side.NORTH_SOUTH,
+      strain=Strain.NOTRUMP,
+      tricks_taken=13,
+      table=_make_table(
+        declarer=Direction.SOUTH, strain=Strain.NOTRUMP, tricks=9
+      ),
+      deal=a_deal_the_lead_decides(),
+      opening_lead=Card(rank=Rank.TWO, suit=Suit.SPADES),
+    )
+  )
+
+  assert _safe_leads(session) == {}
+
+
+def test_a_board_carrying_no_table_names_no_safe_leads() -> None:
+  session = _make_session(
+    _make_board(
+      5,
+      declarer=Direction.SOUTH,
+      our_side=Side.EAST_WEST,
+      strain=Strain.NOTRUMP,
+      tricks_taken=13,
+      deal=a_deal_the_lead_decides(),
+      opening_lead=Card(rank=Rank.TWO, suit=Suit.SPADES),
+    )
+  )
+
+  # Whether the lead cost anything is the gap between the table's count and the
+  # count after the lead, so with no table there is no cost to see.
+  assert _safe_leads(session) == {}

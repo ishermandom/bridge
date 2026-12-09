@@ -8,7 +8,8 @@ lead holds declarer to and nothing about any other. A source may publish that
 table, but not always in full, so `solve_table` solves all twenty cells from the
 deal. The lead actually made leaves a different position, and finding what that
 position yields is a search no table can stand in for. `tricks_after_lead` runs
-that search.
+that search, and `tricks_after_each_lead` runs it for every card the leader
+could have chosen, which says which leads would have done as well as the best.
 
 It is the project's only seam onto a double-dummy solver. Everything else states
 the question in this project's own terms — a `Deal`, a `Direction`, a `Strain`,
@@ -28,7 +29,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
 from session_analysis import notation
-from session_analysis.enums import Direction, Strain
+from session_analysis.enums import Direction, Rank, Strain, Suit
 from session_analysis.models import (
   Card,
   Deal,
@@ -93,6 +94,13 @@ _SOLVER_STRAINS: Mapping[Strain, endplay.types.Denom] = {
   Strain.HEARTS: endplay.types.Denom.hearts,
   Strain.SPADES: endplay.types.Denom.spades,
   Strain.NOTRUMP: endplay.types.Denom.nt,
+}
+
+_SUITS_FROM_SOLVER: Mapping[endplay.types.Denom, Suit] = {
+  endplay.types.Denom.clubs: Suit.CLUBS,
+  endplay.types.Denom.diamonds: Suit.DIAMONDS,
+  endplay.types.Denom.hearts: Suit.HEARTS,
+  endplay.types.Denom.spades: Suit.SPADES,
 }
 
 # The seats a written deal names in turn. The order is the notation's rather
@@ -185,10 +193,7 @@ def tricks_after_lead(
   caller which skipped them hears about it instead of receiving a number that
   means nothing.
   """
-  position = endplay.types.Deal(
-    _written_deal(deal), first=_SOLVER_SEATS[declarer.left_hand_opponent]
-  )
-  position.trump = _SOLVER_STRAINS[strain]
+  position = _position_on_lead(deal, declarer=declarer, strain=strain)
 
   # The solver reports the position before the first card and after each one, so
   # a single lead comes back as two counts and the second is the one wanted.
@@ -203,6 +208,62 @@ def tricks_after_lead(
   # onto the library, rather than letting an unchecked value travel on as though
   # it had been verified.
   return int(after_lead)
+
+
+def tricks_after_each_lead(
+  deal: Deal, *, declarer: Direction, strain: Strain
+) -> Mapping[Card, int]:
+  """Declarer's tricks after each opening lead the leading hand could make.
+
+  For example, where West could hold South to nine tricks in notrump by leading
+  a heart and gives South all thirteen with anything else, each of West's hearts
+  maps to 9 and each of West's other cards to 13.
+
+  Args:
+    deal: the four hands, which must be well formed — four seats, thirteen
+      cards each, no card twice.
+    declarer: the seat that played the contract. Who leads follows from it,
+      being the seat to its left.
+    strain: what the contract was played in.
+
+  Returns:
+    Every card in the leading hand, each mapped to the count
+    `tricks_after_lead` gives for that card. The least of the counts is the
+    deal's own double-dummy count, the one `solve_table` states.
+
+  Raises:
+    KeyError: if the deal states no hand for some seat.
+    endplay._dds.DDSError: if the deal is malformed.
+
+  `deal_checks.find_deal_issues` establishes the precondition, which is why this
+  raises rather than repeating the check.
+  """
+  position = _position_on_lead(deal, declarer=declarer, strain=strain)
+  return {
+    # The solver counts the tricks of the side to play, which on the opening
+    # lead is the defense, so declarer's share is what remains of the thirteen.
+    _card_from_solver(card): 13 - defenders_tricks
+    for card, defenders_tricks in endplay.dds.solve_board(position)
+  }
+
+
+def _position_on_lead(
+  deal: Deal, *, declarer: Direction, strain: Strain
+) -> endplay.types.Deal:
+  """The deal as the solver holds it, with the opening lead still to come."""
+  position = endplay.types.Deal(
+    _written_deal(deal), first=_SOLVER_SEATS[declarer.left_hand_opponent]
+  )
+  position.trump = _SOLVER_STRAINS[strain]
+  return position
+
+
+def _card_from_solver(card: endplay.types.Card) -> Card:
+  """A card the solver names, as this project's own `Card`."""
+  # The solver's rank abbreviations are the letters this project's ranks use, a
+  # ten `T` on both sides, so a rank needs no table. Its suits have no letter of
+  # their own to read back, so a suit does.
+  return Card(rank=Rank(card.rank.abbr), suit=_SUITS_FROM_SOLVER[card.suit])
 
 
 def _written_deal(deal: Deal) -> str:

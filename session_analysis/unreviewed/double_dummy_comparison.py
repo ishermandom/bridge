@@ -41,6 +41,11 @@ difference is what our own lead cost. A defense that found the killing lead
 leaves nothing between them, so the two come back equal however the play then
 went.
 
+Where our own lead did cost tricks, the comparison also says which leads would
+have cost none (`SafeLeads`): every card in the leader's hand that holds
+declarer to the deal's count. Only our own leads get this, since the reader can
+act on a lead of ours and not on one of the opponents'.
+
 `session_summary` totals both over a whole session, split across our own seats
 by `placement_of`.
 
@@ -59,11 +64,32 @@ from collections.abc import Mapping
 from session_analysis.enums import Direction
 from session_analysis.models import (
   Board,
+  Card,
   Contract,
+  Deal,
+  Hand,
   PlayedContract,
   Session,
 )
 from session_analysis.unreviewed import deal_checks, double_dummy_solving
+
+
+@dataclasses.dataclass(frozen=True)
+class SafeLeads:
+  """The leads that would have cost nothing, on a board where ours cost tricks.
+
+  For example, holding `♠AQT8 ♥J86 ♦JT2 ♣Q76` and leading the ♣7, where any
+  spade, heart or diamond holds declarer to the deal's count and every club
+  gives a trick away, `cards` is the ten spades, hearts and diamonds.
+  """
+
+  # Every card in the hand on lead that holds declarer to the deal's
+  # double-dummy count; never empty, since the best lead always does.
+  cards: frozenset[Card]
+  # The whole hand they come from. Which cards were safe says little until it is
+  # set against what else was held: two safe spades are every spade held, or
+  # only the low ones.
+  hand: Hand
 
 
 @dataclasses.dataclass(frozen=True)
@@ -78,6 +104,9 @@ class BoardComparison:
 
   whole_deal: int | None
   after_lead: int | None
+  # Present only where we defended and our opening lead let declarer take more
+  # than the deal's count, which needs both counts to see.
+  safe_leads: SafeLeads | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -144,6 +173,16 @@ def compare_boards(session: Session) -> Mapping[int, BoardComparison]:
     if whole_deal_tricks is None and after_lead_tricks is None:
       continue
 
+    safe_leads = None
+    # Testing for the deal only narrows its type for the solver: a lead found
+    # costly was solved from the deal, so the deal is always there.
+    if board.deal and _did_our_lead_cost_tricks(
+      comparable,
+      whole_deal_tricks=whole_deal_tricks,
+      after_lead_tricks=after_lead_tricks,
+    ):
+      safe_leads = _safe_leads(board.deal, comparable.contract)
+
     comparisons[comparable.number] = BoardComparison(
       whole_deal=(
         None
@@ -155,6 +194,7 @@ def compare_boards(session: Session) -> Mapping[int, BoardComparison]:
         if after_lead_tricks is None
         else comparable.gain_on(after_lead_tricks)
       ),
+      safe_leads=safe_leads,
     )
   return comparisons
 
@@ -242,4 +282,42 @@ def _solved_tricks(board: Board, contract: Contract) -> int | None:
     declarer=contract.declarer,
     strain=contract.strain,
     opening_lead=lead,
+  )
+
+
+def _did_our_lead_cost_tricks(
+  comparable: _ComparableBoard,
+  *,
+  whole_deal_tricks: int | None,
+  after_lead_tricks: int | None,
+) -> bool:
+  """Whether we led, and the lead left declarer more than the deal's count.
+
+  A board we declared was led by the opponents, so its lead was never ours to
+  get right. Both counts are needed, since the cost is the gap between them.
+  """
+  if (
+    comparable.declared_by_us
+    or whole_deal_tricks is None
+    or after_lead_tricks is None
+  ):
+    return False
+  return after_lead_tricks > whole_deal_tricks
+
+
+def _safe_leads(deal: Deal, contract: Contract) -> SafeLeads:
+  """Every lead from the hand on lead that held declarer to the fewest tricks.
+
+  The fewest is read from the same search rather than from the board's table, so
+  that the safe leads and the count they meet cannot disagree.
+  """
+  tricks_by_lead = double_dummy_solving.tricks_after_each_lead(
+    deal, declarer=contract.declarer, strain=contract.strain
+  )
+  fewest = min(tricks_by_lead.values())
+  return SafeLeads(
+    cards=frozenset(
+      card for card, tricks in tricks_by_lead.items() if tricks == fewest
+    ),
+    hand=deal.hands[contract.declarer.left_hand_opponent],
   )

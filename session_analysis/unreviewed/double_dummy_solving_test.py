@@ -27,6 +27,7 @@ from session_analysis.testing.deals import (
 )
 from session_analysis.unreviewed.double_dummy_solving import (
   solve_table,
+  tricks_after_each_lead,
   tricks_after_lead,
 )
 
@@ -124,6 +125,38 @@ def test_a_lead_the_leading_hand_does_not_hold_is_refused() -> None:
       strain=Strain.NOTRUMP,
       opening_lead=Card(rank=Rank.TWO, suit=Suit.CLUBS),
     )
+
+
+# --- after every opening lead ---
+
+
+def test_every_card_in_the_leading_hand_is_answered() -> None:
+  tricks = tricks_after_each_lead(
+    a_suit_to_each_seat(),
+    declarer=Direction.NORTH,
+    strain=Strain.NOTRUMP,
+  )
+
+  # East is on lead against North and holds every heart, the ten among them,
+  # which the solver names by the same `T` this project's ranks use.
+  assert set(tricks) == {Card(rank=rank, suit=Suit.HEARTS) for rank in Rank}
+
+
+def test_each_lead_is_answered_with_what_it_leaves_declarer() -> None:
+  tricks = tricks_after_each_lead(
+    a_deal_the_lead_decides(),
+    declarer=Direction.SOUTH,
+    strain=Strain.NOTRUMP,
+  )
+
+  # West's four hearts each cash the defense's four tricks and hold South to
+  # nine; any other card lets North run thirteen winners.
+  hearts = {count for card, count in tricks.items() if card.suit is Suit.HEARTS}
+  others = {
+    count for card, count in tricks.items() if card.suit is not Suit.HEARTS
+  }
+  assert hearts == {9}
+  assert others == {13}
 
 
 # --- the whole deal's table ---

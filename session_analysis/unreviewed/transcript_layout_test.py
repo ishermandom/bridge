@@ -296,6 +296,33 @@ def test_a_line_ends_on_a_character_with_no_emphasis() -> None:
   assert '>DD+1</span></span>\N{HAIR SPACE}</div>' in page
 
 
+def test_an_emphasized_full_width_row_ends_on_a_plain_character() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT, Alignment.LEFT),
+    rows=(
+      ('#5', '1C'),
+      FullWidthRow(Emphasized('- a comment', Emphasis.ASIDE)),
+    ),
+    allows_notes_between_rows=True,
+  )
+
+  page = as_web_page('Monday Pairs', [[table]])
+
+  # As for any line: a note typed under the comment is plain, not italic.
+  assert (
+    '<span style="font-style: italic">- a comment</span>\N{HAIR SPACE}</div>'
+  ) in page
+
+
+def test_plain_text_writes_an_emphasized_full_width_row_as_written() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT, Alignment.LEFT),
+    rows=(FullWidthRow(Emphasized('- a comment', Emphasis.ASIDE)),),
+  )
+
+  assert list(as_plain_text([table])) == ['- a comment']
+
+
 def test_a_paragraph_keeps_its_lines_apart() -> None:
   page = as_web_page('Monday Pairs', [[Paragraph(('E error =', 'W error ='))]])
 
@@ -383,6 +410,7 @@ def test_a_cell_s_run_of_pieces_is_one_value_in_plain_text() -> None:
     (Emphasis.STRONG, 'font-weight: bold; white-space: nowrap'),
     (Emphasis.GOOD, 'color: #2d74d8'),
     (Emphasis.BAD, 'color: #d73c36'),
+    (Emphasis.ASIDE, 'font-style: italic'),
   ],
 )
 def test_the_page_draws_each_emphasis_in_its_style(

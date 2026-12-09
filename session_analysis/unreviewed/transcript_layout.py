@@ -88,6 +88,8 @@ class Emphasis(enum.Enum):
   GOOD = enum.auto()
   # Red, for news that is bad for the reader.
   BAD = enum.auto()
+  # Italic, for a remark about the line above rather than a line of its own.
+  ASIDE = enum.auto()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -114,9 +116,14 @@ class Paragraph:
 
 @dataclasses.dataclass(frozen=True)
 class FullWidthRow:
-  """A table row holding one value across every column, such as a blank line."""
+  """A table row holding one value across every column.
 
-  text: str
+  For example, `FullWidthRow('')` is a blank line, and
+  `FullWidthRow(Emphasized('- a comment', Emphasis.ASIDE))` an italic comment on
+  the row above.
+  """
+
+  content: str | Emphasized
 
 
 # One piece of a table cell.
@@ -183,7 +190,7 @@ def _plain_lines(blocks: Sequence[Block]) -> Iterator[str]:
     else:
       for row in block.rows:
         if isinstance(row, FullWidthRow):
-          yield row.text
+          yield _text_of(row.content)
         else:
           yield '\t'.join(_cell_text(cell) for cell in row).rstrip('\t')
           yield from _link_lines(
@@ -324,6 +331,7 @@ _EMPHASIS_STYLES: Mapping[Emphasis, str] = {
   Emphasis.STRONG: 'font-weight: bold; white-space: nowrap',
   Emphasis.GOOD: 'color: #2d74d8',
   Emphasis.BAD: 'color: #d73c36',
+  Emphasis.ASIDE: 'font-style: italic',
 }
 
 # Set on every line set as a block of its own. The extra spacing between lines
@@ -510,7 +518,7 @@ def _noted_row_html(
   values.
   """
   if isinstance(row, FullWidthRow):
-    return html.escape(row.text)
+    return _html_of(row.content)
   name, *values = row
   markup = _fitted_cell_html(_cell_pieces(name), widths[0]) + _NAME_GAP
   for index, value in enumerate(values, start=1):
@@ -556,7 +564,7 @@ def _row_html(row: TableRow, alignments: Sequence[Alignment]) -> str:
   """One table row as markup."""
   if isinstance(row, FullWidthRow):
     # An empty row still holds a line's height, so that it reads as a gap.
-    text = html.escape(row.text) or '&nbsp;'
+    text = _html_of(row.content) or '&nbsp;'
     return (
       f'<tr><td colspan="{len(alignments)}" style="{_CELL_STYLE}">'
       f'{text}</td></tr>'

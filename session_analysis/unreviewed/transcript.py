@@ -66,6 +66,10 @@ back. Defending, `PLAY` never falls below `DD`, so `DD-1 PLAY+1` is a lead of
 ours that cost two tricks, of which the defense won one back — still a trick
 down on what the deal offered, not recovered from.
 
+Where a lead of ours cost tricks, a comment line under the board names the leads
+that would have cost none, as a partner would say them: `- DD safe opening
+leads: any spade`. `lead_spelling` says how a set of cards becomes that phrase.
+
 Both counts rest on what reconciliation writes onto a board from its travellers:
 the deal, and the double-dummy table solved from it when the capture was stored.
 So both columns stand empty for a board no traveller reached, and are absent
@@ -101,7 +105,6 @@ from session_analysis.models import (
   Board,
   BoardNumber,
   Call,
-  Card,
   Contract,
   Lead,
   Outcome,
@@ -114,6 +117,7 @@ from session_analysis.private_paths import PrivateTree, discover_private_tree
 from session_analysis.travellers import TravellerSource
 from session_analysis.unreviewed import (
   double_dummy_comparison,
+  lead_spelling,
   session_summary,
   solver_links,
 )
@@ -470,24 +474,46 @@ def _board_table(
   boards: Sequence[Board],
   comparisons: Mapping[int, double_dummy_comparison.BoardComparison],
 ) -> Table:
-  """The boards as one table, a line apiece.
+  """The boards as one table, a line apiece, some with a comment line under it.
 
   Each board's number links to the solver, where the board has a deal to open
   there, so in plain text a board's line can carry the link's address on a line
-  under it. On the web page the table allows notes between its rows, and holds
-  the auctions, whose lengths vary most, to a set width.
+  under it. A board where our lead cost tricks carries a second comment line,
+  naming the leads that would have cost none. On the web page the table allows
+  notes between its rows, and holds the auctions, whose lengths vary most, to a
+  set width.
   """
+  rows: list[TableRow] = []
+  follows_comment = False
+  for board in boards:
+    # A blank line closes off the comments of the board before, so they read as
+    # that board's rather than as the start of this one's. It goes here rather
+    # than after the comment so that the table never ends on one.
+    if follows_comment:
+      rows.append(FullWidthRow(''))
+
+    # A board whose number went unread reaches no traveller row, and so has no
+    # comparison waiting for it under any key.
+    schedule = board.number.schedule
+    compared = comparisons.get(schedule.number) if schedule else None
+    rows.append(_board_cells(board, compared))
+    safe_leads = compared.safe_leads if compared else None
+    if safe_leads:
+      # Italic on the web page, setting the comment apart from the board lines
+      # around it.
+      comment = Emphasized(_spell_safe_leads(safe_leads), Emphasis.ASIDE)
+      rows.append(FullWidthRow(comment))
+    follows_comment = bool(safe_leads)
   return Table(
     alignments=(Alignment.LEFT,) * 6,
-    rows=tuple(_board_cells(board, comparisons) for board in boards),
+    rows=tuple(rows),
     allows_notes_between_rows=True,
     second_column_width=_AUCTION_WIDTH,
   )
 
 
 def _board_cells(
-  board: Board,
-  comparisons: Mapping[int, double_dummy_comparison.BoardComparison],
+  board: Board, compared: double_dummy_comparison.BoardComparison | None
 ) -> tuple[Cell, ...]:
   """One board's line, a cell empty where nothing was recorded or compared.
 
@@ -495,10 +521,6 @@ def _board_cells(
   lines for, follows the matchpoints with their share of the top, and colors
   each count by the way it went.
   """
-  # A board whose number went unread reaches no traveller row, and so has no
-  # comparison waiting for it under any key.
-  schedule = board.number.schedule
-  compared = comparisons.get(schedule.number) if schedule else None
   number = _spell_number(board.number, prefix='#')
   solver_link = solver_links.solver_link(board)
   whole_deal = compared.whole_deal if compared else None
@@ -789,7 +811,7 @@ def _spell_lead(lead: Lead | None) -> str:
   if not lead:
     return ''
   if lead.card:
-    card = _spell_card(lead.card)
+    card = lead_spelling.spell_card(lead.card)
   elif lead.issues:
     card = _unreadable(lead.raw)
   else:
@@ -797,13 +819,16 @@ def _spell_lead(lead: Lead | None) -> str:
   return f'lead\N{NO-BREAK SPACE}{card}'
 
 
-def _spell_card(card: Card) -> str:
-  """A card as a rank, an `o` for 'of', then a suit, the ten written `T`.
+def _spell_safe_leads(safe_leads: double_dummy_comparison.SafeLeads) -> str:
+  """The leads that would have cost nothing, as a comment line under a board.
 
-  One character apiece keeps every card the same length, so a ten reads at a
-  glance as one rank among the rest.
+  For example, `- DD safe opening leads: any spade`. The dash marks it as a
+  comment, as it does the solver link's address in plain text, and `DD` says
+  whose judgment of safe it is: the double dummy's, which sees all four hands.
   """
-  return f'{card.rank.value}o{card.suit}'
+  return (
+    f'- DD safe opening leads: {lead_spelling.spell_safe_leads(safe_leads)}'
+  )
 
 
 def _spell_matchpoints(matchpoints: float | None) -> str:

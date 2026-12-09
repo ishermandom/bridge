@@ -1217,6 +1217,92 @@ def test_the_play_column_stands_empty_without_a_deal_to_solve() -> None:
   assert 'PLAY' not in line
 
 
+def test_a_lead_of_ours_that_cost_tricks_gets_a_comment_on_the_safe_ones() -> (
+  None
+):
+  # In `a_deal_the_lead_decides`, every heart West holds keeps South to nine in
+  # notrump, and the spade West led gave South all thirteen.
+  board = _make_board(
+    outcome=_make_outcome(
+      level=3, strain=Strain.NOTRUMP, declarer=Direction.SOUTH, tricks_taken=13
+    ),
+    opening_lead=_make_lead(Rank.TWO, Suit.SPADES),
+    our_side=Side.EAST_WEST,
+    deal=a_deal_the_lead_decides(),
+    table=_make_table(
+      declarer=Direction.SOUTH, strain=Strain.NOTRUMP, tricks=9
+    ),
+  )
+
+  lines = list(render_session(_make_session(board)))
+
+  under_board = lines[lines.index(_board_line_of(lines)) + 1 :]
+  # The solver link's address comes first, then the safe leads.
+  assert under_board[1] == '- DD safe opening leads: any heart'
+
+
+def test_a_costly_lead_by_the_opponents_gets_no_comment() -> None:
+  # The board above, declared by us: the costly lead was not ours to fix.
+  board = _make_board(
+    outcome=_make_outcome(
+      level=3, strain=Strain.NOTRUMP, declarer=Direction.SOUTH, tricks_taken=13
+    ),
+    opening_lead=_make_lead(Rank.TWO, Suit.SPADES),
+    our_side=Side.NORTH_SOUTH,
+    deal=a_deal_the_lead_decides(),
+    table=_make_table(
+      declarer=Direction.SOUTH, strain=Strain.NOTRUMP, tricks=9
+    ),
+  )
+
+  lines = render_session(_make_session(board))
+
+  assert not [line for line in lines if 'safe opening leads' in line]
+
+
+def test_a_blank_line_closes_off_a_board_s_comments() -> None:
+  # Board 5's spade lead cost tricks, as above; board 6 is a plain board after
+  # it.
+  costly_lead = _make_board(
+    5,
+    outcome=_make_outcome(
+      level=3, strain=Strain.NOTRUMP, declarer=Direction.SOUTH, tricks_taken=13
+    ),
+    opening_lead=_make_lead(Rank.TWO, Suit.SPADES),
+    our_side=Side.EAST_WEST,
+    deal=a_deal_the_lead_decides(),
+    table=_make_table(
+      declarer=Direction.SOUTH, strain=Strain.NOTRUMP, tricks=9
+    ),
+  )
+  plain = _make_board(6, auction=[_make_bid(1, Strain.CLUBS)])
+
+  lines = list(render_session(_make_session(costly_lead, plain)))
+
+  comment = lines.index('- DD safe opening leads: any heart')
+  assert lines[comment + 1 : comment + 3] == ['', '#6\t1C']
+
+
+def test_a_comment_ending_the_boards_is_followed_by_no_extra_blank() -> None:
+  board = _make_board(
+    outcome=_make_outcome(
+      level=3, strain=Strain.NOTRUMP, declarer=Direction.SOUTH, tricks_taken=13
+    ),
+    opening_lead=_make_lead(Rank.TWO, Suit.SPADES),
+    our_side=Side.EAST_WEST,
+    deal=a_deal_the_lead_decides(),
+    table=_make_table(
+      declarer=Direction.SOUTH, strain=Strain.NOTRUMP, tricks=9
+    ),
+  )
+
+  lines = list(render_session(_make_session(board)))
+
+  # With no matchpoints there is no could-have table below the boards, so the
+  # comment is the transcript's last line: no blank row trails it.
+  assert lines[-1] == '- DD safe opening leads: any heart'
+
+
 def test_a_session_no_traveller_has_reached_says_so() -> None:
   session = _make_session(
     _make_board(5, auction=[_make_bid(1, Strain.CLUBS)]), travellers=()
