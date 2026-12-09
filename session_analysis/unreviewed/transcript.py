@@ -81,12 +81,12 @@ capitals, a size up from the text — so that a reader skimming finds each part 
 its heading alone. Under `Summary`, a line per player waits for that player's
 own count of errors, and the matchpoints and both columns are totalled over the
 groups `session_summary` defines, any caveats in italics beneath. The boards
-follow in the same groups and order, each under a short heading, after the top
-they were scored against, set in italics over their column of matchpoints:
+follow in the same groups and order, each under a short heading. The first
+heading shares its line with the top the boards were scored against, set in
+italics over their column of matchpoints:
 
 ```text
-                                                        TOP=5 mps
-PL declaring
+PL declaring                                            TOP=5 mps
 #1    (1D) 1H (2C) 3H (4D) 4H (5D) 5HE+5    lead AoC    5 mps (100%)    ...
 #4    1S 2C 4SE-2                          lead 2oD    0 mps (0%)      ...
 ```
@@ -507,8 +507,9 @@ def _board_table(
 
   Each section opens on a heading, such as `PL declaring`, and the sections
   follow the summary's groups in the summary's order, so a reader can look from
-  a summary row to its boards. One table holds them all so that the columns line
-  up from one section to the next.
+  a summary row to its boards. The top shares the first heading's line, set over
+  the matchpoints. One table holds them all so that the columns line up from one
+  section to the next.
 
   Each board's number links to the solver, where the board has a deal to open
   there, so in plain text a board's line can carry the link's address on a line
@@ -518,22 +519,28 @@ def _board_table(
   set width.
   """
   rows: list[TableRow] = []
-  # The top the boards were scored against opens the table, over the column of
-  # matchpoints it scales: set well apart from the summary above and close
-  # against the first heading below, so that it reads as the boards' context
-  # rather than as the summary's last line. Italic, as context for reading the
-  # scores rather than a score itself.
-  if summary.tops:
-    top = Emphasized(f'TOP={_spell_tops(summary.tops)} mps', Emphasis.ASIDE)
-    rows.append(ColumnLabel(_MATCHPOINTS_COLUMN, top, is_set_apart=True))
   for index, section in enumerate(_board_sections(boards, summary, seating)):
+    # Bold and larger on the web page, so that the eye finds where each section
+    # starts.
+    heading = (
+      Emphasized(section.heading, Emphasis.HEADING) if section.heading else ''
+    )
     # A blank line sets each section off from the one before.
     if index:
       rows.append(FullWidthRow(''))
-    if section.heading:
-      # Bold and larger on the web page, so that the eye finds where each
-      # section starts.
-      heading = Emphasized(section.heading, Emphasis.HEADING)
+    # The top the boards were scored against opens the table, on the first
+    # heading's line, over the column of matchpoints it scales: set well apart
+    # from the summary above, so that it reads as the boards' context rather
+    # than as the summary's last line. Italic, as context for reading the scores
+    # rather than a score itself.
+    if not index and summary.tops:
+      top = Emphasized(f'TOP={_spell_tops(summary.tops)} mps', Emphasis.ASIDE)
+      rows.append(
+        ColumnLabel(
+          _MATCHPOINTS_COLUMN, top, heading=heading, is_set_apart=True
+        )
+      )
+    elif heading:
       rows.append(FullWidthRow(heading))
     rows.extend(_board_rows(section.boards, comparisons))
   return Table(

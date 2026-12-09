@@ -139,15 +139,31 @@ class ColumnLabel:
   spreadsheet. A table allowing notes lines it up with the column's values, past
   the separator they open with, and leaves the rest of its line empty — a held
   column without the dots a value would lead across from.
+
+  A heading for the rows below can open the label's line, as `PL declaring`
+  does. Plain text and a real table write it in the first cell. A table allowing
+  notes runs it across the empty columns before the label without widening any
+  of them, so that the label still lands over its column, and sets the label's
+  text on the heading's baseline, though the heading may be set larger.
   """
 
   # The column's place, counting the first as 0.
   column: int
   content: str | Emphasized
+  # Text opening the label's line, or '' for none. It needs a label past the
+  # first column, the column it fills.
+  heading: str | Emphasized = ''
   # Whether the web page sets a gap above the label, so that it reads with the
   # rows below it rather than with whatever comes before. Plain text, which sets
   # a blank line between blocks anyway, adds nothing.
   is_set_apart: bool = False
+
+  def __post_init__(self) -> None:
+    """Rejects a heading for a label that would land on top of it."""
+    if self.heading and not self.column:
+      raise ValueError(
+        f'A heading needs a label past the first column; got {self!r}'
+      )
 
 
 # One piece of a table cell.
@@ -239,14 +255,22 @@ def _plain_lines(blocks: Sequence[Block]) -> Iterator[str]:
 
 
 def _cells_of(
-  row: tuple[Cell, ...] | ColumnLabel, column_count: int
+  row: tuple[Cell, ...] | ColumnLabel,
+  column_count: int,
+  *,
+  includes_heading: bool = True,
 ) -> tuple[Cell, ...]:
-  """A row's cells, a column label's spelled out with the others empty."""
+  """A row's cells, a column label's spelled out with the others empty.
+
+  A label's heading fills the first cell, unless `includes_heading` is false.
+  """
   if not isinstance(row, ColumnLabel):
     return row
-  return tuple(
-    row.content if index == row.column else '' for index in range(column_count)
-  )
+  cells: list[Cell] = [''] * column_count
+  if includes_heading:
+    cells[0] = row.heading
+  cells[row.column] = row.content
+  return tuple(cells)
 
 
 def _line_text(line: Line) -> str:
@@ -438,9 +462,16 @@ _PLAIN_LINE_END = '\N{HAIR SPACE}'
 # width rather than a width, and kept from wrapping: Gmail breaks text too wide
 # for its box, even mid-word, so a cell wider than estimated widens its own line
 # instead.
+#
+# A column label's line wraps no column, so its label and any heading align by
+# their baselines instead, which sets the label's text on the heading's though
+# the heading is set larger.
 _HELD_STYLE = 'display: inline-block; vertical-align: top'
 _FITTED_STYLE = (
   'display: inline-block; vertical-align: top; white-space: nowrap'
+)
+_ON_BASELINE_STYLE = (
+  'display: inline-block; vertical-align: baseline; white-space: nowrap'
 )
 _DOTS_STYLE = (
   'flex: 1 0 1em; margin-left: 0.4em; border-bottom: 1.5px dotted #a8a8a8'
@@ -548,9 +579,10 @@ def _noted_table_html(table: Table) -> str:
   one line of a paragraph, Enter would split the paragraph instead, and its
   margin would set the two halves apart.
   """
-  # A label counts toward its column's width, as a value would.
+  # A label counts toward its column's width, as a value would. Its heading
+  # counts toward none, running across the columns before the label instead.
   rows = [
-    _cells_of(row, len(table.alignments))
+    _cells_of(row, len(table.alignments), includes_heading=False)
     for row in table.rows
     if not isinstance(row, FullWidthRow)
   ]
@@ -651,8 +683,19 @@ def _column_label_html(
   do, past the separator they open with, which it leaves out: a separator before
   a label would read as a value. A held column is left blank, without the dots
   that lead across from a value.
+
+  A heading takes the first cell, held to the first column's width rather than
+  to at least that width. Its text then runs on past the cell, across the empty
+  cells after it, and every cell keeps its place.
   """
-  markup = _fitted_cell_html((), widths[0]) + _NAME_GAP
+  if label.heading:
+    markup = (
+      f'<span style="{_ON_BASELINE_STYLE}; width: {_in_em(widths[0])}">'
+      f'{_line_html(_cell_pieces(label.heading))}</span>'
+    )
+  else:
+    markup = _fitted_cell_html((), widths[0])
+  markup += _NAME_GAP
   for index in range(1, len(table.alignments)):
     if index == 1 and table.second_column_width:
       width = _in_em(table.second_column_width)
@@ -665,7 +708,7 @@ def _column_label_html(
         _separator_width() if index >= _first_separated_column(table) else 0.0
       )
       markup += (
-        f'<span style="{_FITTED_STYLE}; min-width: '
+        f'<span style="{_ON_BASELINE_STYLE}; min-width: '
         f'{_in_em(widths[index] - indent)}; padding-left: {_in_em(indent)}">'
         f'{_line_html(_cell_pieces(label.content))}</span>'
       )

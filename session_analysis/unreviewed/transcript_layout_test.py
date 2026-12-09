@@ -353,6 +353,98 @@ def test_a_column_label_leaves_a_held_column_without_dots() -> None:
   assert 'dotted' not in _label_line(page, 'TOP=8')
 
 
+def test_a_column_label_s_heading_opens_its_row_in_plain_text() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(
+      ColumnLabel(2, 'TOP=8', heading='Hands'),
+      ('#5', '1C', '4.5 mps', 'DD+1'),
+    ),
+  )
+
+  assert list(as_plain_text([table])) == [
+    'Hands\t\tTOP=8',
+    '#5\t1C\t4.5 mps\tDD+1',
+  ]
+
+
+def test_a_real_table_puts_a_label_s_heading_in_the_first_cell() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(
+      ColumnLabel(2, 'TOP=8', heading='Hands'),
+      ('#5', '1C', '4.5 mps', 'DD+1'),
+    ),
+  )
+
+  page = as_web_page('Monday Pairs', [[table]])
+
+  heading = page.index('>Hands</td>')
+  before_heading = page[page.rindex('<tr>', 0, heading) : heading]
+  assert before_heading.count('<td') == 1
+
+
+def test_a_column_label_s_heading_widens_no_column_on_the_page() -> None:
+  board = ('#5', '1C', '4.5 mps', 'DD+1')
+  headed = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(
+      ColumnLabel(2, 'TOP=8', heading='A heading wider than #5'),
+      board,
+    ),
+    allows_notes_between_rows=True,
+  )
+  plain = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(ColumnLabel(2, 'TOP=8'), board),
+    allows_notes_between_rows=True,
+  )
+
+  headed_page = as_web_page('Monday Pairs', [[headed]])
+  plain_page = as_web_page('Monday Pairs', [[plain]])
+
+  assert _label_line(headed_page, '1C') == _label_line(plain_page, '1C')
+
+
+def test_a_column_label_s_heading_runs_on_past_the_first_column() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(
+      ColumnLabel(2, 'TOP=8', heading='Hands'),
+      ('#5', '1C', '4.5 mps', 'DD+1'),
+    ),
+    allows_notes_between_rows=True,
+  )
+
+  page = as_web_page('Monday Pairs', [[table]])
+
+  # Held to the width of `#5` rather than to at least that width, so that its
+  # text runs on across the empty cells instead of pushing the label along.
+  assert '; width: 1.15em">Hands</span>' in _label_line(page, 'TOP=8')
+
+
+def test_a_column_label_sits_on_its_heading_s_baseline_on_the_page() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,) * 4,
+    rows=(
+      ColumnLabel(2, 'TOP=8', heading='Hands'),
+      ('#5', '1C', '4.5 mps', 'DD+1'),
+    ),
+    allows_notes_between_rows=True,
+  )
+
+  page = as_web_page('Monday Pairs', [[table]])
+
+  # The heading's block and the label's, so that the two share a baseline
+  # however much larger the heading is set.
+  assert _label_line(page, 'TOP=8').count('vertical-align: baseline') == 2
+
+
+def test_a_column_label_in_the_first_column_cannot_take_a_heading() -> None:
+  with pytest.raises(ValueError, match='heading'):
+    ColumnLabel(0, 'TOP=8', heading='Hands')
+
+
 def test_a_heading_is_a_line_of_its_own_in_plain_text() -> None:
   blocks: list[Block] = [Heading('Summary'), Paragraph(('TOP=8',))]
 

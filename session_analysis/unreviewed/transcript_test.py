@@ -1565,12 +1565,29 @@ def test_a_session_with_nothing_to_summarize_has_no_summary_heading() -> None:
   assert 'Summary' not in list(render_session(session))
 
 
-def test_the_top_opens_the_boards() -> None:
+def test_the_top_shares_the_first_heading_s_line() -> None:
   session = _make_session(
     _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8)
   )
 
   # Over the matchpoints, the fourth column.
+  assert _board_table_lines(session)[0] == 'E declaring\t\t\tTOP=8 mps'
+
+
+def test_a_later_heading_keeps_a_line_of_its_own() -> None:
+  session = _make_session(
+    _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8),
+    # North declaring puts East on lead.
+    _make_scored_board(2, declarer=Direction.NORTH, matchpoints=2, top=8),
+  )
+
+  assert 'E on lead' in _board_table_lines(session)
+
+
+def test_with_no_heading_the_top_has_a_line_of_its_own() -> None:
+  # Reconciliation never placed us, so no board has a section to go under.
+  session = _make_session(_make_board(5, matchpoints=4, top=8))
+
   assert _board_table_lines(session)[0] == '\t\t\tTOP=8 mps'
 
 
