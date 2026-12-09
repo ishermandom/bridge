@@ -25,3 +25,10 @@ Status key: `[ ]` not started · `[~]` in progress · `[x]` done · `[-]` droppe
       ♠♥♦♣ order, so a replay's declarer can cash winners in an order no one
       would choose. Every line is still a correct best line.
   - Note: one candidate is to prefer the suit the last trick was led in.
+- [ ] **Room for browser zoom** {#browser-zoom} — the laptop layout needs about
+      1,280px across: the table, 860px with its smallest cards, beside the 340px
+      panel. Between that and the phone layout's 760px the page scrolls
+      sideways, and a laptop at 125% to 150% browser zoom lands there. One route
+      is a middle layout with the panel below the table; another is a size
+      control remembered by the browser, for anyone who wants larger cards than
+      the automatic size.
