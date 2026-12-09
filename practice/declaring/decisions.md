@@ -15,6 +15,15 @@ same anchors.
   or desktop. Below 760 px wide, a simpler layout serves a phone held upright,
   for anyone taking the site for a spin; phones held sideways and tablets get
   the laptop layout and scroll.
+- **Legible at a glance, without heaviness** {#legibility} (owner): the cards
+  and their text grow with the window, and the ten shows as T, so every rank is
+  one character and the corner index can be large. Ranks that line up in columns
+  use a fixed-width font. Clarity comes from size and contrast rather than heavy
+  bolding, so the look stays light.
+- **Each hand is one fan, trumps first** {#hand-fan} (owner): a face-up hand is
+  a single overlapping fan with no gaps between suits, each card's corner naming
+  its rank and suit. Lining dummy's suits up above the declarer's, with gaps or
+  placeholders for voids, was tried and set aside: the rows spread too far.
 - **Robots bid with SAYC Bridge's knowledge-based bidder** {#bidder} (owner): a
   2013 rule-based SAYC bidder in Python, ported to Python 3 and run under
   Pyodide. Scripted auctions were ruled out.
