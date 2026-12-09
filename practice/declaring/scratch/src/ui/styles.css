@@ -75,29 +75,31 @@ h1 {
 /* ---- The table ---- */
 
 /* The cards grow with the screen, to the largest size both of these allow:
-   - the table's width: a hand's fan, a card and 12 strips of 0.52 of a card,
-     fits the middle column, the table's content less the side columns, their
-     gaps, and the hand's padding.
+   - the table's width: a hand's fan, a card and 12 strips of 0.57 of a card,
+     7.84 cards in all, fits the table's content less the last-trick box and
+     some room on either side, 2 × (1.6 cards + 16px), and the hand's padding.
    - the window's height: the whole table, measured at about 7.3 card widths
      and 178px, fits below the page's 51px heading with a little to spare.
    The 62px floor suits a 1280px laptop; past 96px the cards stop growing. */
 .table {
   --card-width: clamp(
     62px,
-    min((100cqw - 372px) / 7.24, (100vh - 244px) / 7.3),
+    min((100cqw - 40px) / 11.04, (100vh - 244px) / 7.3),
     96px
   );
   --card-height: calc(var(--card-width) * 1.42);
   container-type: inline-size;
+  position: relative;
   flex: 1 1 auto;
   min-width: 820px;
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr) 170px;
   grid-template-rows: auto auto auto;
+  /* The hands across the table reach over the defenders' columns. */
   grid-template-areas:
-    "last north ."
+    "north north north"
     "west trick east"
-    ". south .";
+    "south south south";
   gap: 12px;
   padding: 20px;
   background: radial-gradient(
@@ -167,7 +169,7 @@ h1 {
    that can be played stand proud of the rest (see .card.playable). */
 .hand-row {
   flex-direction: row;
-  --card-strip: calc(var(--card-width) * 0.52);
+  --card-strip: calc(var(--card-width) * 0.57);
   --lift: calc(var(--card-height) * 0.09);
   padding-top: calc(var(--lift) + 4px);
 }
@@ -267,13 +269,13 @@ h1 {
 }
 
 .card-rank {
-  font-size: calc(var(--card-width) * 0.28);
+  font-size: calc(var(--card-width) * 0.33);
   font-weight: 700;
   line-height: 1;
 }
 
 .card-pip {
-  font-size: calc(var(--card-width) * 0.23);
+  font-size: calc(var(--card-width) * 0.26);
   line-height: 1;
 }
 
@@ -398,12 +400,14 @@ h1 {
   transform: translateY(-50%);
 }
 
-/* ---- The last trick, in the table's lower-left corner ---- */
+/* ---- The last trick, in the table's upper-left corner ---- */
 
+/* It floats in the corner, beside dummy's hand, whose width leaves it room
+   (see .table). */
 .last-trick {
-  grid-area: last;
-  align-self: start;
-  justify-self: start;
+  position: absolute;
+  top: 20px;
+  left: 20px;
   /* Each card sits where its seat does at the table. */
   display: grid;
   grid-template-areas:
@@ -718,14 +722,14 @@ button.primary {
 .table.table-replay {
   --card-width: clamp(
     62px,
-    min((100cqw - 372px) / 7.24, (100vh - 384px) / 7.3),
+    min((100cqw - 40px) / 11.04, (100vh - 384px) / 7.3),
     96px
   );
   grid-template-rows: auto auto auto auto;
   grid-template-areas:
-    "last north ."
+    "north north north"
     "west trick east"
-    ". south ."
+    "south south south"
     "replay replay replay";
 }
 
@@ -966,6 +970,8 @@ h1 .tagline {
   }
 
   .last-trick {
+    position: static;
+    grid-area: last;
     justify-self: center;
   }
 
