@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from session_analysis.enums import (
+  AnnouncementType,
   CallKind,
   Direction,
   IssueSeverity,
@@ -31,6 +32,7 @@ from session_analysis.enums import (
   Vulnerability,
 )
 from session_analysis.models import (
+  Announcement,
   AuctionEntry,
   Board,
   BoardNumber,
@@ -86,6 +88,7 @@ def _make_bid(
   by_opponents: bool = False,
   alerted: bool = False,
   flagged_for_discussion: bool = False,
+  announcement: Announcement | None = None,
 ) -> AuctionEntry:
   """A bid that parsed, carrying whatever marks the sheet put on it."""
   return AuctionEntry(
@@ -93,7 +96,12 @@ def _make_bid(
     by_opponents=by_opponents,
     alerted=alerted,
     flagged_for_discussion=flagged_for_discussion,
-    call=Call(kind=CallKind.BID, level=level, strain=strain),
+    call=Call(
+      kind=CallKind.BID,
+      level=level,
+      strain=strain,
+      announcement=announcement,
+    ),
   )
 
 
@@ -229,12 +237,16 @@ def _make_table(
   return table
 
 
-def _board_line(board: Board) -> str:
+def _board_line(board: Board, *, shows_call_annotations: bool = False) -> str:
   """The one board line a single-board session renders to."""
-  return _first_board_line(_make_session(board))
+  return _first_board_line(
+    _make_session(board), shows_call_annotations=shows_call_annotations
+  )
 
 
-def _board_table_lines(session: Session) -> list[str]:
+def _board_table_lines(
+  session: Session, *, shows_call_annotations: bool = False
+) -> list[str]:
   """The lines of the transcript's table of boards, in plain text.
 
   The table is found among the transcript's blocks as the one allowing notes
@@ -243,13 +255,17 @@ def _board_table_lines(session: Session) -> list[str]:
   """
   table = next(
     block
-    for block in transcript_of(session)
+    for block in transcript_of(
+      session, shows_call_annotations=shows_call_annotations
+    )
     if isinstance(block, Table) and block.allows_notes_between_rows
   )
   return list(as_plain_text([table]))
 
 
-def _first_board_line(session: Session) -> str:
+def _first_board_line(
+  session: Session, *, shows_call_annotations: bool = False
+) -> str:
   """The first board's line — the only one, in the sessions built here.
 
   A board's line is the one kind of line in the table that opens on a cell and
@@ -260,7 +276,9 @@ def _first_board_line(session: Session) -> str:
   """
   return next(
     line
-    for line in _board_table_lines(session)
+    for line in _board_table_lines(
+      session, shows_call_annotations=shows_call_annotations
+    )
     if '\t' in line and not line.startswith('\t')
   )
 
@@ -355,6 +373,151 @@ def test_a_boxed_call_is_written_without_its_box() -> None:
   )
 
   assert '1C 2N 3C' in _board_line(board)
+
+
+# --- the auction with its calls' annotations ---
+
+
+def test_call_annotations_write_an_alerted_call_s_mark() -> None:
+  board = _make_board(
+    auction=[
+      _make_bid(1, Strain.CLUBS),
+      _make_bid(2, Strain.HEARTS, alerted=True),
+      _make_bid(3, Strain.CLUBS),
+    ]
+  )
+
+  assert '1C 2H! 3C' in _board_line(board, shows_call_annotations=True)
+
+
+@pytest.mark.parametrize(
+  ('announcement', 'expected'),
+  [
+    (
+      Announcement(
+        raw='h',
+        type=AnnouncementType.ARTIFICIAL_SUIT,
+        shown_strain=Strain.HEARTS,
+      ),
+      '2D_H',
+    ),
+    (
+      Announcement(
+        raw='5',
+        type=AnnouncementType.MIN_SUIT_LENGTH,
+        suit=Suit.DIAMONDS,
+        minimum_length=5,
+      ),
+      '2D_5',
+    ),
+    (Announcement(raw='F', type=AnnouncementType.FORCING), '2D_F'),
+    (Announcement(raw='SF', type=AnnouncementType.SEMI_FORCING), '2D_SF'),
+    (
+      Announcement(
+        raw='_2^0',
+        type=AnnouncementType.NT_RANGE,
+        minimum_points=10,
+        maximum_points=12,
+      ),
+      '2D^0_2',
+    ),
+    (
+      Announcement(
+        raw='^4+_6',
+        type=AnnouncementType.NT_RANGE,
+        minimum_points=14,
+        minimum_points_is_soft=True,
+        maximum_points=16,
+      ),
+      '2D^4+_6',
+    ),
+    # A form the parser did not recognize stands as transcribed, its lone
+    # subscript's `_` restored and a superscript form's markers kept.
+    (Announcement(raw='xyz', type=AnnouncementType.OTHER), '2D_xyz'),
+    (Announcement(raw='^9', type=AnnouncementType.OTHER), '2D^9'),
+  ],
+)
+def test_call_annotations_spell_an_announcement_in_the_sheet_s_marks(
+  announcement: Announcement, expected: str
+) -> None:
+  board = _make_board(
+    auction=[_make_bid(2, Strain.DIAMONDS, announcement=announcement)]
+  )
+
+  assert _board_line(board, shows_call_annotations=True) == f'#5\t{expected}'
+
+
+def test_call_annotations_write_an_announcement_before_the_alert_mark() -> None:
+  shown_hearts = Announcement(
+    raw='H', type=AnnouncementType.ARTIFICIAL_SUIT, shown_strain=Strain.HEARTS
+  )
+  board = _make_board(
+    auction=[
+      _make_bid(2, Strain.DIAMONDS, alerted=True, announcement=shown_hearts)
+    ]
+  )
+
+  # The order the parser reads back, so the line could be read in again.
+  assert _board_line(board, shows_call_annotations=True) == '#5\t2D_H!'
+
+
+def test_call_annotations_go_inside_an_opponent_s_parentheses() -> None:
+  board = _make_board(
+    auction=[_make_bid(3, Strain.CLUBS, by_opponents=True, alerted=True)]
+  )
+
+  assert _board_line(board, shows_call_annotations=True) == '#5\t(3C!)'
+
+
+def test_call_annotations_leave_an_unread_call_s_transcription_alone() -> None:
+  entry = _make_unread_call('2Q!').model_copy(update={'alerted': True})
+  board = _make_board(auction=[entry])
+
+  # The transcription already carries the mark, so it is not written twice.
+  assert _board_line(board, shows_call_annotations=True) == '#5\t?2Q!?'
+
+
+def test_call_annotations_still_leave_an_alerted_pass_out() -> None:
+  alerted_pass = _make_call(CallKind.PASS).model_copy(update={'alerted': True})
+  board = _make_board(auction=[_make_bid(1, Strain.CLUBS), alerted_pass])
+
+  assert _board_line(board, shows_call_annotations=True) == '#5\t1C'
+
+
+def test_call_annotations_write_an_annotated_final_bid_apart() -> None:
+  board = _make_board(
+    auction=[
+      _make_bid(1, Strain.NOTRUMP, by_opponents=True),
+      _make_bid(2, Strain.DIAMONDS, alerted=True),
+    ],
+    outcome=_make_outcome(
+      level=2, strain=Strain.DIAMONDS, declarer=Direction.SOUTH, tricks_taken=8
+    ),
+  )
+
+  # Run together, the alert mark would sit inside the contract: `2D!S+2`.
+  assert _board_line(board, shows_call_annotations=True) == (
+    '#5\t(1N) 2D! 2DS+2'
+  )
+
+
+def test_call_annotations_still_run_a_bare_final_bid_into_the_contract() -> (
+  None
+):
+  board = _make_board(
+    auction=[
+      _make_bid(1, Strain.CLUBS, alerted=True),
+      _make_bid(1, Strain.HEARTS, by_opponents=True),
+      _make_bid(4, Strain.SPADES),
+    ],
+    outcome=_make_outcome(
+      level=4, strain=Strain.SPADES, declarer=Direction.NORTH, tricks_taken=10
+    ),
+  )
+
+  assert _board_line(board, shows_call_annotations=True) == (
+    '#5\t1C! (1H) 4SN+4'
+  )
 
 
 # --- the contract cell ---
@@ -1795,6 +1958,19 @@ def test_the_command_transcribes_a_record_it_is_given(
 
   assert status == 0
   assert '#5\t4CW+4' in capsys.readouterr().out
+
+
+def test_the_command_writes_call_annotations_when_asked(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  session = _make_session(
+    _make_board(5, auction=[_make_bid(3, Strain.CLUBS, alerted=True)])
+  )
+  record = _write_record(tmp_path, session)
+
+  main([str(record), '--call-annotations'])
+
+  assert '#5\t3C!' in capsys.readouterr().out
 
 
 def test_the_command_separates_two_records_with_a_blank_line(

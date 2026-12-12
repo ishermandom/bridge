@@ -29,10 +29,12 @@ the contract's `*`. The result counts tricks beyond book, the convention spec.md
 `#notation` settles. Passes are left out, even where the sheet writes them: with
 every pass spelled out, a line grows too busy to scan.
 
-The transcript deliberately leaves out two kinds of annotation that the record
-keeps. One is for coming back to a board later: a circled board number, the
-notes column, and a box around a call, the lead or the contract. The other
-explains a call's meaning: an alert mark and a written announcement.
+The transcript leaves out two kinds of annotation that the record keeps. One is
+for coming back to a board later: a circled board number, the notes column, and
+a box around a call, the lead or the contract. The other explains a call's
+meaning: an alert mark and a written announcement. That second kind is left out
+only by default: `--call-annotations` writes each onto its call in the sheet's
+own marks, so a forcing notrump reads `1N_F` and an alerted call `3C!`.
 
 The board lines cannot show who sat where. They leave the passes out, so the
 seat rotation cannot be replayed from them, and the circle convention stands in:
@@ -114,8 +116,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path, PurePosixPath
 
 from session_analysis import notation, traveller_store
-from session_analysis.enums import CallKind, Penalty, Strain
+from session_analysis.enums import AnnouncementType, CallKind, Penalty, Strain
 from session_analysis.models import (
+  Announcement,
   AuctionEntry,
   Board,
   BoardNumber,
@@ -224,12 +227,19 @@ _AUCTION_WIDTH = 16.75
 _MATCHPOINTS_COLUMN = 3
 
 
-def transcript_of(session: Session) -> Sequence[Block]:
+def transcript_of(
+  session: Session, *, shows_call_annotations: bool = False
+) -> Sequence[Block]:
   """The whole of one session, as blocks `transcript_layout` lays out.
 
   Everything a transcript shows is worked out from the session alone:
   reconciliation has already written the travellers' contribution onto each
   board, so rendering reads no other record.
+
+  Args:
+    session: the session to transcribe.
+    shows_call_annotations: whether each call carries its announcement and alert
+      mark, as `2D_H` or `3C!`, rather than standing bare as `2D` or `3C`.
   """
   played = [board for board in session.boards if _was_played(board)]
   header = _header(session, has_played_boards=bool(played))
@@ -244,7 +254,13 @@ def transcript_of(session: Session) -> Sequence[Block]:
     # A heading over nothing would mislead, so a session with nothing to
     # summarize has none.
     *([Heading('Summary'), *summarized] if summarized else []),
-    _board_table(played, comparisons, summary, session.seating),
+    _board_table(
+      played,
+      comparisons,
+      summary,
+      session.seating,
+      shows_call_annotations=shows_call_annotations,
+    ),
     *_could_have_blocks(played, summary),
   )
 
@@ -502,6 +518,8 @@ def _board_table(
   comparisons: Mapping[int, double_dummy_comparison.BoardComparison],
   summary: session_summary.SessionSummary,
   seating: Seating | None,
+  *,
+  shows_call_annotations: bool,
 ) -> Table:
   """The boards as one table, in sections by who of us declared or led.
 
@@ -542,7 +560,13 @@ def _board_table(
       )
     elif heading:
       rows.append(FullWidthRow(heading))
-    rows.extend(_board_rows(section.boards, comparisons))
+    rows.extend(
+      _board_rows(
+        section.boards,
+        comparisons,
+        shows_call_annotations=shows_call_annotations,
+      )
+    )
   return Table(
     alignments=(Alignment.LEFT,) * 6,
     rows=tuple(rows),
@@ -600,6 +624,8 @@ def _board_sections(
 def _board_rows(
   boards: Sequence[Board],
   comparisons: Mapping[int, double_dummy_comparison.BoardComparison],
+  *,
+  shows_call_annotations: bool,
 ) -> Sequence[TableRow]:
   """A run of boards, a line apiece, some with a comment line under it."""
   rows: list[TableRow] = []
@@ -615,7 +641,11 @@ def _board_rows(
     # comparison waiting for it under any key.
     schedule = board.number.schedule
     compared = comparisons.get(schedule.number) if schedule else None
-    rows.append(_board_cells(board, compared))
+    rows.append(
+      _board_cells(
+        board, compared, shows_call_annotations=shows_call_annotations
+      )
+    )
     safe_leads = compared.safe_leads if compared else None
     if safe_leads:
       # Italic on the web page, setting the comment apart from the board lines
@@ -627,7 +657,10 @@ def _board_rows(
 
 
 def _board_cells(
-  board: Board, compared: double_dummy_comparison.BoardComparison | None
+  board: Board,
+  compared: double_dummy_comparison.BoardComparison | None,
+  *,
+  shows_call_annotations: bool,
 ) -> tuple[Cell, ...]:
   """One board's line, a cell empty where nothing was recorded or compared.
 
@@ -641,7 +674,7 @@ def _board_cells(
   after_lead = compared.after_lead if compared else None
   return (
     Link(number, solver_link) if solver_link else number,
-    _spell_bidding(board),
+    _spell_bidding(board, shows_call_annotations=shows_call_annotations),
     _spell_lead(board.opening_lead),
     _matchpoints_cell(board),
     _gain_cell('DD', whole_deal),
@@ -758,14 +791,16 @@ def _spell_number(number: BoardNumber, *, prefix: str = '') -> str:
   return f'{prefix}{number.schedule.number}'
 
 
-def _spell_bidding(board: Board) -> Cell:
+def _spell_bidding(board: Board, *, shows_call_annotations: bool) -> Cell:
   """The auction run on into the contract cell, as one cell of the line.
 
   Where the auction visibly ends in the contract, the cell adds only what the
   final bid leaves out, joined onto it: `4S (5C)` and `5CN+5` read `4S (5C)N+5`.
   Anywhere else — a passed-out board, an auction left unfinished, a contract
   cell disagreeing with the auction — the two are written out in full, side by
-  side, so that nothing but a pass goes unseen.
+  side, so that nothing but a pass goes unseen. A final bid shown with its
+  annotation is written out apart from the contract too: run together, `1N_F`
+  and `1NW+1` would read `1N_FW+1`, the declarer lost in the announcement.
 
   Either way, the web page draws the contract and its result bold: the final bid
   with what the cell adds to it, or the contract cell written out.
@@ -773,13 +808,23 @@ def _spell_bidding(board: Board) -> Cell:
   resolution = board.outcome.resolution if board.outcome else None
   if isinstance(resolution, PlayedContract):
     final_bid = _final_bid_position(board.auction, resolution.contract)
-    if final_bid is not None:
-      calls = _spell_auction(board.auction[:final_bid])
-      final_call = _spell_entry(board.auction[final_bid])
+    if final_bid is not None and not (
+      shows_call_annotations and _is_annotated(board.auction[final_bid])
+    ):
+      calls = _spell_auction(
+        board.auction[:final_bid],
+        shows_call_annotations=shows_call_annotations,
+      )
+      final_call = _spell_entry(
+        board.auction[final_bid],
+        shows_call_annotations=shows_call_annotations,
+      )
       return _bidding_cell(calls, final_call + _contract_suffix(resolution))
 
   return _bidding_cell(
-    _spell_auction(board.auction),
+    _spell_auction(
+      board.auction, shows_call_annotations=shows_call_annotations
+    ),
     _spell_outcome(board.outcome, _STRAIN_LETTERS),
   )
 
@@ -826,24 +871,84 @@ def _final_bid_position(
   return None
 
 
-def _spell_auction(entries: Sequence[AuctionEntry]) -> str:
+def _spell_auction(
+  entries: Sequence[AuctionEntry], *, shows_call_annotations: bool
+) -> str:
   """The auction as one space-separated run of calls, its passes left out."""
-  # An unread call stays in, since it might not have been a pass.
+  # An unread call stays in, since it might not have been a pass. An annotated
+  # pass stays out, like every other: the line omits passes by one rule.
   written_entries = (
     entry
     for entry in entries
     if not entry.call or entry.call.kind != CallKind.PASS
   )
-  return ' '.join(_spell_entry(entry) for entry in written_entries)
+  return ' '.join(
+    _spell_entry(entry, shows_call_annotations=shows_call_annotations)
+    for entry in written_entries
+  )
 
 
-def _spell_entry(entry: AuctionEntry) -> str:
-  """One written call, in parentheses when it was the opponents'."""
+def _spell_entry(entry: AuctionEntry, *, shows_call_annotations: bool) -> str:
+  """One written call, in parentheses when it was the opponents'.
+
+  With `shows_call_annotations`, an understood call carries its annotation after
+  it, as in `(2D_H)` or `3C!`.
+  """
   call = _spell_call(entry.call) if entry.call else None
+  if call and shows_call_annotations:
+    call += _spell_annotation(entry)
   # An unparsed token has no parse to spell from, so its raw transcription
-  # stands as written, alert mark included.
+  # stands as written, alert mark and announcement included.
   spelled = call or _unreadable(entry.raw)
   return _circled(spelled, entry.by_opponents)
+
+
+def _is_annotated(entry: AuctionEntry) -> bool:
+  """Whether a call carries an alert mark or an announcement."""
+  return entry.alerted or bool(entry.call and entry.call.announcement)
+
+
+def _spell_annotation(entry: AuctionEntry) -> str:
+  """A call's announcement and then its alert mark, in the sheet's own marks.
+
+  The order is the one the parser reads back, so `2D_H!` and never `2D!_H`.
+  Empty where the sheet wrote neither.
+  """
+  announcement = entry.call.announcement if entry.call else None
+  spelled = _spell_announcement(announcement) if announcement else ''
+  return spelled + ('!' if entry.alerted else '')
+
+
+def _spell_announcement(announcement: Announcement) -> str:
+  """An announcement in the sheet's marks, spelled from its parse.
+
+  `_H` shows hearts, as a transfer does; `_5` promises five cards in the bid's
+  own suit; `_F` and `_SF` are forcing and semi-forcing; and `^5_7` is a notrump
+  range of 15-17, each bound written as its ones digit, with a `+` on a soft
+  floor. Spelling from the parse means one spelling reaches the reader, however
+  the sheet happened to write it: `_s` and `_2^0` come back as `_S` and `^0_2`.
+  """
+  kind = announcement.type
+  if kind == AnnouncementType.ARTIFICIAL_SUIT and announcement.shown_strain:
+    return f'_{_STRAIN_LETTERS[announcement.shown_strain]}'
+  if kind == AnnouncementType.MIN_SUIT_LENGTH and announcement.minimum_length:
+    return f'_{announcement.minimum_length}'
+  if kind == AnnouncementType.FORCING:
+    return '_F'
+  if kind == AnnouncementType.SEMI_FORCING:
+    return '_SF'
+  minimum = announcement.minimum_points
+  maximum = announcement.maximum_points
+  if kind == AnnouncementType.NT_RANGE and minimum and maximum:
+    # The sheet implies the tens digit of each bound, which is always `1`.
+    soft = '+' if announcement.minimum_points_is_soft else ''
+    return f'^{minimum % 10}{soft}_{maximum % 10}'
+
+  # A form the parser did not recognize has no parse to spell from, so its
+  # transcription stands. The parser keeps the markers on a superscript form but
+  # drops the `_` from a lone subscript, so that one is restored here.
+  raw = announcement.raw
+  return raw if '^' in raw else f'_{raw}'
 
 
 def _circled(call: str, by_opponents: bool) -> str:
@@ -1027,10 +1132,14 @@ def main(
     session for record in records if (session := _read_session(record))
   ]
   status = 0 if len(sessions) == len(records) else 1
+  shows_call_annotations: bool = arguments.call_annotations
   if not arguments.page:
     # Built lazily, so that each session prints as soon as it is transcribed,
     # rather than all of them at the end.
-    _print_transcripts(transcript_of(session) for session in sessions)
+    _print_transcripts(
+      transcript_of(session, shows_call_annotations=shows_call_annotations)
+      for session in sessions
+    )
     return status
 
   tree = _private_tree(find_private_tree)
@@ -1038,7 +1147,10 @@ def main(
     return 1
   for session in sessions:
     path = tree.transcripts / f'{session.session_key}.html'
-    page = as_web_page(_session_title(session), [transcript_of(session)])
+    transcript = transcript_of(
+      session, shows_call_annotations=shows_call_annotations
+    )
+    page = as_web_page(_session_title(session), [transcript])
     try:
       write_page(path, page)
     except OSError as error:
@@ -1120,6 +1232,12 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     help='write each transcript as a web page beside its plain text, in the '
     "private tree's transcripts/, instead of printing it; a page's tables keep "
     'their columns lined up when pasted into an email',
+  )
+  parser.add_argument(
+    '--call-annotations',
+    action='store_true',
+    help="write each call's announcement and alert mark onto it in the "
+    "sheet's own marks, as in 1N_F, 2D_H or 3C!",
   )
   return parser.parse_args(argv)
 
