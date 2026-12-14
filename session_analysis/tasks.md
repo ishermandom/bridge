@@ -251,7 +251,7 @@ environment rather than a fault.
     where a team game's page simply has no rows — and the store drops that
     distinction, so any fix needs it carried outward. Deleting the captures
     would lose examples the parsers' tests describe.
-- [ ] Date a hand record the club uploads straight from the Common Game.
+- [ ] Date a club hand record whose export states no date.
   - Rationale: the 2026-11-13 Friday game's `D261113M.pbn` is
     TheCommonGame.com's BridgeComposer export byte for byte, and that export
     leaves `%HRTitleDate` as `0`, naming the date only in
@@ -264,6 +264,9 @@ environment rather than a fault.
   - Open question: where the date comes from — the event title's `MM/DD/YYYY`,
     which a downloaded copy also carries, or the club's file name, which encodes
     it (`D261113M`) but only for captures fetched from the club.
+  - Note: the title is not always there to read. The 2026-12-13 holiday game's
+    `D261213A.pbn`, another BridgeComposer export, leaves the event title and
+    every `[Date]` tag empty too, so its file name is the only date it carries.
 - [ ] Share one browser across a run's two ACBL surfaces.
       {#share-one-acbl-browser}
   - Rationale: `fetch_club_travellers` and `fetch_tournament_travellers` each
@@ -403,8 +406,10 @@ record waits for review, and what becomes of a scan that raises.
 
 **Ingesting a new scan** {#ingesting-a-scan}: an ingest adds no task to this
 tracker. A lane starts and settles its sheet in one sitting, so an entry would
-only be queued and pruned around it. The lane settles the sheet with the user in
-chat:
+only be queued and pruned around it. Nor does a sheet's run-in with a known
+problem earn a note on that problem's task: add the sheet as an example only
+where it shows the task something new, never as one more occurrence to count.
+The lane settles the sheet with the user in chat:
 
 1. Run the whole path first — ingest, the traveller fetch, and reconciliation.
 2. While the review UI (`#review-ui`) has not landed, raise any detail that
@@ -454,11 +459,10 @@ chat:
     (#capture-diagnosis).
 - [ ] Fill in a result the sheet leaves off, from the travellers.
   - Rationale: the user sometimes writes only the contract — `3HW`, `3NE` — and
-    review has supplied the result by hand five times so far: from ACBL's
-    traveller on 2026-10-24 (twice), 2026-11-07 and 2026-12-07, and from the
-    score on 2026-12-06. Where our traveller row agrees on the contract and the
-    declarer, reconciliation could fill the result in and say where it came
-    from, leaving review only to confirm it.
+    review keeps supplying the result by hand, from our traveller row or from
+    the score. Where our traveller row agrees on the contract and the declarer,
+    reconciliation could fill the result in and say where it came from, leaving
+    review only to confirm it.
 - [ ] Keep a range's superscript 1 from reading as an alert mark.
       {#superscript-one-as-alert}
   - Rationale: the user writes a notrump range as the last digits of its bounds,
@@ -538,7 +542,7 @@ chat:
   - Open question: have the structure pass look for handwriting anywhere below
     the table on a form with no footer line, or leave such a sheet to be named
     in review.
-- [ ] Give a sit-out round somewhere to go. {#sit-out-rounds}
+- [ ] Give a board that was never played somewhere to go. {#sit-out-rounds}
   - Rationale: a pairs sheet writes `SIT OUT` across the contract cell of each
     board the round sat out, and nothing recognizes it — the cell is reported as
     `unparseable_contract`, twice on the first pairs sheet digitized. A sit-out
@@ -569,6 +573,12 @@ chat:
     21, by clearing each row and noting the sit-out on the board, so the
     transcript skips them. Once a sit-out has a resolution of its own, those
     three boards want it set.
+  - Note: a board can also go unplayed outside a sit-out. Board 15 of the
+    2026-12-13 holiday game reads `No PLAY`, and our traveller row scores it
+    13.8 of 23, exactly the 60% an average-plus awards, beside a contract of 3C
+    by East making 10 tricks that we never played. So the resolution should also
+    keep reconciliation from checking the sheet against that row's contract. The
+    board stays flagged `unparseable_contract` until it can be set.
 - [ ] Let the lead cell say what the sheet says. {#partial-and-marked-leads}
   - Rationale: two forms the sheet really writes both come back as
     `unparseable_lead`, and both are faithful transcriptions rather than
