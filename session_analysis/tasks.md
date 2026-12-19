@@ -411,7 +411,8 @@ problem earn a note on that problem's task: add the sheet as an example only
 where it shows the task something new, never as one more occurrence to count.
 The lane settles the sheet with the user in chat:
 
-1. Run the whole path first — ingest, the traveller fetch, and reconciliation.
+1. Run the whole path first: ingest, then the traveller fetch, then ingest
+   again, which reconciles the sheet against what the fetch stored.
 2. While the review UI (`#review-ui`) has not landed, raise any detail that
    needs clarifying or review in chat, and apply the user's fixes there.
 3. Once every detail is settled, re-fetch the travellers: a site can publish a
