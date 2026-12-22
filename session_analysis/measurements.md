@@ -28,12 +28,13 @@ to re-run them.
   session record, so its key was assembled from runs: an Opus 5.5 run agreeing
   with the 40 runs of Opus 5.5 and Sonnet 5.5 at `high` on every cell where most
   of those runs agree. The exceptions are board 1's declarer, which the
-  travellers settle as West; board 17's `2D_H`, the only reading of that call
-  that parses; and the numbers of boards 20 and 21, which were filled in on each
-  other's rows and then corrected by hand over the printed digits. The
-  travellers confirm the correction. The pipeline reads every scan as delivered
-  and does not straighten a raw photo, so cutting this sheet's strips again
-  starts from the straightened copy beside it,
+  travellers settle as West, and which the user, who wrote it, believes is an
+  `E` overwritten with a `W` and not fairly read as an `N`; board 17's `2D_H`,
+  the only reading of that call that parses; and the numbers of boards 20 and
+  21, which were filled in on each other's rows and then corrected by hand over
+  the printed digits. The travellers confirm the correction. The pipeline reads
+  every scan as delivered and does not straighten a raw photo, so cutting this
+  sheet's strips again starts from the straightened copy beside it,
   `PXL_20260630_191216837-dewarped.jpg`.
 - **The 9/24 sheet**:
   `bridge-private/session_analysis/scoresheets/archive/862caf5b70a4-Scanned_20260924-1511.pdf`,
@@ -73,10 +74,10 @@ Supports the **Model** bullet in spec.md #extraction.
   neighbors is not settled.
   - **Where the wrong cells sit**: mostly in three places, all on the two older
     sheets. Nearly every run of every setting read board 22's `forcing?` as
-    `boring?` or `boring!`. Board 1's declarer on the 6/29 sheet looks written
-    over, and Opus 5.6 read it as North in every run; Opus 5.5 read West in 3
-    runs of 10, and Sonnet 5.6 in 3 at `high` and 6 at `xhigh`. The third is the
-    next bullet.
+    `boring?` or `boring!`. Board 1's declarer on the 6/29 sheet is written over
+    (#sheets), and Opus 5.6 misread it as North in every run; Opus 5.5 read West
+    in 3 runs of 10, and Sonnet 5.6 in 3 at `high` and 6 at `xhigh`. The third
+    is the next bullet.
   - **The corrected numbers of boards 20 and 21** on the 6/29 sheet: only Opus
     5.6 read the handwritten corrections, in 4 runs of 10 at `high` and all 10
     at `xhigh`. Every other setting read the printed digits.
