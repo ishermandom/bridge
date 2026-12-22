@@ -9,6 +9,11 @@ an answer key. So this script parses each run alone, without voting it against
 another, and marks each of that run's cells correct or misread against the
 settled record.
 
+The settled record says what happened at the table, while a run can only report
+what the sheet says. Where review corrected the sheet itself, the two differ, so
+a sheet's directory may hold an `as-written.json` giving the readings its ink
+supports. Those cells are judged against that file instead.
+
 For each setting (a model at one effort level), it reports how many cells every
 run read right, how many readings its runs got wrong, and what a run cost. It
 then votes each sweep's two runs against each other, as ingest does, and reports
@@ -43,6 +48,7 @@ _SOURCE = provenance.sheet_source(
   path='settled-comparison', content_hash='comparison'
 )
 _MANIFEST_PATH = pathlib.Path('strips', 'manifest.json')
+_AS_WRITTEN_NAME = 'as-written.json'
 
 
 class Cell(enum.StrEnum):
@@ -127,14 +133,76 @@ def settled_rendering(board: Board, cell: Cell) -> str:
       return board.notes or ''
 
 
+@dataclasses.dataclass(frozen=True)
+class Answer:
+  """The readings of one cell that count as correct."""
+
+  # The `comparison_key` of each correct reading. A settled cell has one; a cell
+  # whose ink is ambiguous may have several.
+  comparison_keys: frozenset[str]
+  # The answer as text, for a report on a cell that no run read correctly.
+  rendering: str
+
+
+def read_answers(
+  settled: Session, as_written_path: pathlib.Path
+) -> Sequence[Mapping[Cell, Answer]]:
+  """Each row's answers: the settled record's, or the sheet's where they differ.
+
+  `as_written_path` need not exist. When it does, it maps a printed row's number
+  to its corrected cells, and each cell to every transcription the ink supports:
+  `{"1": {"lead": ["8oS"]}}` for a lead written `8oS` and settled as `8oH`.
+
+  Raises:
+    ValueError: the file names a row the sheet lacks, or an unknown cell.
+  """
+  answers = [
+    {
+      cell: Answer(
+        frozenset({comparison_key(parsed_reading(board, cell))}),
+        settled_rendering(board, cell),
+      )
+      for cell in Cell
+    }
+    for board in settled.boards
+  ]
+  if not as_written_path.exists():
+    return answers
+
+  for row_number, cells in json.loads(as_written_path.read_text()).items():
+    row_index = int(row_number) - 1
+    if row_index not in range(len(answers)):
+      raise ValueError(
+        f'{as_written_path} names row {row_number}, not on sheet'
+      )
+    for cell_name, readings in cells.items():
+      cell = Cell(cell_name)
+      answers[row_index][cell] = Answer(
+        frozenset(_transcription_key(reading, cell) for reading in readings),
+        ' or '.join(readings),
+      )
+  return answers
+
+
+def _transcription_key(reading: str, cell: Cell) -> str:
+  """The comparison key of one cell's text, parsed as a run's would be."""
+  row = {**dict.fromkeys(Cell, ''), Cell.NUMBER: '1', cell: reading}
+  session = parse_and_assemble_session(
+    json.dumps({'sheet': {'event': '', 'date': '', 'boards': [row]}}),
+    _SOURCE,
+    # Only completes a footer date, and this sheet has none.
+    reference_date=datetime.date.today(),
+  )
+  return comparison_key(parsed_reading(session.boards[0], cell))
+
+
 @dataclasses.dataclass
 class CellTally:
   """One cell's answer, and how every setting's runs read it."""
 
   board_number: str
   cell: Cell
-  answer_comparison_key: str
-  answer_as_settled: str
+  answer: Answer
   # The answer as a run transcribed it, once any run has.
   answer_as_read: str | None = None
   correct_runs: collections.Counter[str] = dataclasses.field(
@@ -231,20 +299,21 @@ def load_runs(
   return runs
 
 
-def tally_cells(runs: Sequence[Run], settled: Session) -> Sequence[CellTally]:
-  """Judge every run's every cell against the settled session.
+def tally_cells(
+  runs: Sequence[Run],
+  settled: Session,
+  answers: Sequence[Mapping[Cell, Answer]],
+) -> Sequence[CellTally]:
+  """Judge every run's every cell against its answer.
 
   Rows are matched by position: each strip is one printed row, so a run's nth
   row and the settled session's nth board come from the same line of the sheet.
   """
   tallies = [
     CellTally(
-      board_number=board.number.raw,
-      cell=cell,
-      answer_comparison_key=comparison_key(parsed_reading(board, cell)),
-      answer_as_settled=settled_rendering(board, cell),
+      board_number=board.number.raw, cell=cell, answer=row_answers[cell]
     )
-    for board in settled.boards
+    for board, row_answers in zip(settled.boards, answers, strict=True)
     for cell in Cell
   ]
   # The parser needs a reference date to complete the footer's handwritten date,
@@ -270,7 +339,7 @@ def tally_cells(runs: Sequence[Run], settled: Session) -> Sequence[CellTally]:
     for tally, (board, raw_row, cell) in zip(tallies, readings, strict=True):
       key = comparison_key(parsed_reading(board, cell))
       as_read = raw_row.get(cell, '')
-      if key == tally.answer_comparison_key:
+      if key in tally.answer.comparison_keys:
         tally.correct_runs[run.setting] += 1
         tally.answer_as_read = tally.answer_as_read or as_read
       else:
@@ -291,7 +360,9 @@ def holds_issue(value: object) -> bool:
 
 
 def tally_votes(
-  runs: Sequence[Run], settled: Session
+  runs: Sequence[Run],
+  settled: Session,
+  answers: Sequence[Mapping[Cell, Answer]],
 ) -> Mapping[str, VoteTally]:
   """Vote each sweep's two runs of a setting, as ingest does, and judge it.
 
@@ -322,7 +393,7 @@ def tally_votes(
     tally.vote_count += 1
     # Each run already matched the settled row count in `tally_cells`, so the
     # voted boards do too.
-    for board, settled_board in zip(voted.boards, settled.boards, strict=True):
+    for board, row_answers in zip(voted.boards, answers, strict=True):
       if holds_issue(board.model_dump(mode='json')):
         tally.boards_sent_to_review += 1
         continue
@@ -330,7 +401,7 @@ def tally_votes(
         1
         for cell in Cell
         if comparison_key(parsed_reading(board, cell))
-        != comparison_key(parsed_reading(settled_board, cell))
+        not in row_answers[cell].comparison_keys
       )
   return tallies
 
@@ -391,7 +462,7 @@ def report(
     if not tally.misread_runs:
       continue
     if tally.answer_as_read is None:
-      answer = f'{tally.answer_as_settled!r} (as settled; no run read it)'
+      answer = f'{tally.answer.rendering!r} (no run read it)'
     else:
       answer = repr(tally.answer_as_read)
     yield ''
@@ -438,8 +509,9 @@ def main() -> None:
 
   settled = Session.model_validate_json(arguments.settled_session.read_text())
   runs = load_runs(arguments.strips_from, arguments.run_directories, settled)
-  tallies = tally_cells(runs, settled)
-  vote_tallies = tally_votes(runs, settled)
+  answers = read_answers(settled, arguments.strips_from / _AS_WRITTEN_NAME)
+  tallies = tally_cells(runs, settled, answers)
+  vote_tallies = tally_votes(runs, settled, answers)
   for line in report(tallies, vote_tallies, runs, arguments.settled_session):
     print(line)
 

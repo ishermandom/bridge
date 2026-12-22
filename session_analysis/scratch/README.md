@@ -83,6 +83,9 @@ missed, with how many runs read that cell correctly and what the others read
 instead. It takes any number of run directories, one per sweep, so every sweep
 over one strip set is judged together.
 
+A cell where review corrected the sheet itself is judged against the ink
+instead, as #as-written describes.
+
 It refuses runs whose strips were cut from a different scan than the one the
 session was ingested from. Ingest moves each scan into `scoresheets/archive/`,
 so `cut` from that copy. The record itself sits in `sessions/pending/` whether
@@ -99,19 +102,21 @@ PYTHONPATH=. uv run --project . python \
 ### Measuring a new setting against the stored workload {#stored-workload}
 
 Settings already measured never need re-running. For each sheet measured,
-`bridge-private/session_analysis/model_comparison/` keeps its strip set, five
-sweeps of two runs of every setting measured so far, and an `answer-key.json`. A
-new release or effort needs only its own runs, written beside the stored ones.
-Each sheet's directory is laid out as `cut` and `transcribe` write one, so the
-commands above take it as it is:
+`bridge-private/session_analysis/model_comparison/` keeps its strip set, its
+sweeps of two runs of every setting measured under the current prompt, an
+`answer-key.json`, and, where review corrected the sheet, an `as-written.json`.
+Some sheets hold five sweeps, for how a setting varies between runs, and others
+one, for more kinds of handwriting. A new release or effort needs only its own
+runs, written beside the stored ones. Each sheet's directory is laid out as
+`cut` and `transcribe` write one, so the commands above take it as it is:
 
 ```sh
 workload=../bridge-private/session_analysis/model_comparison
 for sheet in "$workload"/*/; do
-  for sweep in 1 2 3 4 5; do
+  for sweep in "$sheet"sweep-*/; do
     PYTHONPATH=. uv run --project . python \
       session_analysis/scratch/strips_model_comparison.py transcribe \
-      --strips-from "$sheet" --output-directory "$sheet/sweep-$sweep" \
+      --strips-from "$sheet" --output-directory "$sweep" \
       --models claude-<release> --efforts high --runs 2
   done
 done
@@ -181,9 +186,21 @@ PYTHONPATH=. uv run --project . python \
   board 22 note, `forcing?`, was settled as `boring!`, the reading Opus 5.5 gave
   in 8 runs of 10. Before crediting a model with such a cell, confirm the answer
   with the user. Having Claude view the crop is no substitute: checking this
-  one, it read `boring!` too. And when every run reads a cell the same way and
-  the key disagrees, the ink itself may be wrong: a sheet error corrected in
-  review, which every run read faithfully.
+  one, it read `boring!` too.
+- **A lone dissenter may be right.** When one model repeatedly disagrees with
+  the key, check the key before counting the reading against the model. Opus 5.6
+  alone read the handwritten corrections to two board numbers on the 6/29 sheet,
+  and the key, assembled from other releases' runs, marked it wrong.
+- **Judge a run by the ink, not by what happened at the table** {#as-written}. A
+  settled record includes corrections to the sheet itself, and a run that reads
+  the uncorrected ink faithfully is right. When every run reads a cell the same
+  way and the key disagrees, suspect such a correction, and confirm it from the
+  strip or with the user. Then list the readings the ink supports in the sheet's
+  `as-written.json`, by printed row and cell. Sloppy ink can support several:
+
+  ```json
+  { "1": { "lead": ["8oS"] }, "4": { "auction": [". 1N", ". . 1N"] } }
+  ```
 
 Real scans carry other club members' names and results, so they live in
 `bridge-private` and the output directory belongs outside this repo — see
