@@ -169,10 +169,10 @@ mode**, on the existing Claude subscription — no separate API billing.
     automatically pick up periodic improvements by tracking an evergreen target.
     The risk of quality or cost regressions due to automatic updates is
     considered an acceptable tradeoff.
-- **`high` effort** {#extraction-effort}: Opus 5.5 reads a sheet slightly better
-  at `high` effort than at `medium`, and `medium` would save only a dollar or
-  two a year at 1–2 sheets a week (measurements.md #effort). The small quality
-  gain currently seems worth that small increased cost.
+- **`high` effort** {#extraction-effort}: Opus 5.6 reads a sheet slightly better
+  at `high` effort than at `medium`, and `medium` would save only about a cent a
+  sheet (measurements.md #effort). The small quality gain currently seems worth
+  that small increased cost. `xhigh` takes twice as long and reads no better.
 - **Checked against the sheet's own arithmetic** {#extraction-accuracy}: a teams
   sheet fills a `Score` column that extraction deliberately drops, and a score
   follows from the contract, the result and the board's vulnerability — so

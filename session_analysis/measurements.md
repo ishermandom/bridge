@@ -25,33 +25,77 @@ to re-run them.
 - **The 6/29 sheet**:
   `bridge-private/session_analysis/scoresheets/samples/PXL_20260630_191216837.jpg`,
   a raw phone photo, and the only real sheet among the samples. It has no
-  session record, so the 2026-10-10 model comparison judged it against a key
-  assembled from runs: an Opus 5.5 run agreeing with the 40 runs of Opus 5.5 and
-  Sonnet 5.5 at `high` on every cell where most of those runs agree. The
-  exceptions are board 1's declarer, which the travellers settle as West, and
-  board 17's `2D_H`, the only reading of that call that parses. The pipeline
-  reads every scan as delivered and does not straighten a raw photo, so cutting
-  this sheet's strips again starts from the straightened copy beside it,
+  session record, so its key was assembled from runs: an Opus 5.5 run agreeing
+  with the 40 runs of Opus 5.5 and Sonnet 5.5 at `high` on every cell where most
+  of those runs agree. The exceptions are board 1's declarer, which the
+  travellers settle as West; board 17's `2D_H`, the only reading of that call
+  that parses; and the numbers of boards 20 and 21, which were filled in on each
+  other's rows and then corrected by hand over the printed digits. The
+  travellers confirm the correction. The pipeline reads every scan as delivered
+  and does not straighten a raw photo, so cutting this sheet's strips again
+  starts from the straightened copy beside it,
   `PXL_20260630_191216837-dewarped.jpg`.
 - **The 9/24 sheet**:
   `bridge-private/session_analysis/scoresheets/archive/862caf5b70a4-Scanned_20260924-1511.pdf`,
   a scanner app's PDF. Its session record, reconciled and reviewed with the
   user, is the answer key for `scratch/settled_session_comparison.py`.
 
-Both sheets' strip sets, every run behind the 2026-10-10 entries, and both
-answer keys are kept as the comparison's stored workload, so a later measurement
-adds only its own runs (scratch/README.md #stored-workload).
+- **The dotted sheets**: six scanner-app PDFs dated 11/2, 11/13, 11/16, 11/19,
+  12/7 and 12/21, each keyed by its reconciled session record. They write passes
+  as dots, some 70 to 115 a sheet, where the two sheets above write no passes at
+  all. Opus 5.6 ingested the 12/21 sheet and Opus 5.5 the rest, so on a cell no
+  traveller checks, a key leans toward the release that read it.
+
+Every sheet's strip set, answer key, and runs under the current prompt are kept
+as the comparison's stored workload, so a later measurement adds only its own
+runs (scratch/README.md #stored-workload).
 
 ## Model choice {#model-choice}
 
 Supports the **Model** bullet in spec.md #extraction.
+
+- **Opus 5.6 and Sonnet 5.6 against Opus 5.5** (2026-12-22, all eight sheets,
+  one strip set each; 10 runs of each setting on the 6/29, 9/24, 12/7 and 12/21
+  sheets and 2 on the other four): each run was judged cell by cell against what
+  the sheet says, and each sweep's two runs were voted as ingest votes them. Per
+  sheet of 28 boards, with every sheet weighted equally:
+
+  | Setting               | Cost per sheet | Misread cells per run | The same, dotted sheets only | Boards sent to review | Wrong cells past the vote | Median seconds per run |
+  | --------------------- | -------------: | --------------------: | ---------------------------: | --------------------: | ------------------------: | ---------------------: |
+  | Opus 5.6 at `high`    |         \$0.27 |                  0.53 |                         0.17 |                  0.47 |                      0.47 |                     13 |
+  | Opus 5.6 at `xhigh`   |         \$0.32 |                  0.49 |                         0.33 |                  0.65 |                      0.35 |                     25 |
+  | Opus 5.6 at `medium`  |         \$0.26 |                  0.75 |                         0.33 |                  0.75 |                      0.50 |                     12 |
+  | Sonnet 5.6 at `high`  |         \$0.18 |                  0.84 |                         0.50 |                  0.82 |                      0.55 |                     23 |
+  | Sonnet 5.6 at `xhigh` |         \$0.20 |                  0.86 |                         0.58 |                  1.02 |                      0.45 |                     30 |
+  | Opus 5.5 at `high`    |         \$0.34 |                  0.97 |                         0.63 |                  1.07 |                      0.53 |                     28 |
+
+  The gaps are fractions of a cell on a 140-cell sheet, so the order of close
+  neighbors is not settled.
+  - **Where the wrong cells sit**: mostly in three places, all on the two older
+    sheets. Nearly every run of every setting read board 22's `forcing?` as
+    `boring?` or `boring!`. Board 1's declarer on the 6/29 sheet looks written
+    over, and Opus 5.6 read it as North in every run; Opus 5.5 read West in 3
+    runs of 10, and Sonnet 5.6 in 3 at `high` and 6 at `xhigh`. The third is the
+    next bullet.
+  - **The corrected numbers of boards 20 and 21** on the 6/29 sheet: only Opus
+    5.6 read the handwritten corrections, in 4 runs of 10 at `high` and all 10
+    at `xhigh`. Every other setting read the printed digits.
+  - **Opus 5.5's slips on the dotted sheets**: on the 12/21 sheet it missed the
+    double written beneath board 17's contract in 9 runs of 10, and wrote dashes
+    for dots in 8 readings of three auctions. No 5.6 run did either.
+  - **Slips on the dotted sheets at `high`**: Opus 5.6 made two in 28 runs, both
+    `continue H` for `continues H` in a note. Sonnet 5.6 made six, among them a
+    result misread as `+7` for `+1` and a lead of `QoQ` for `QoS`.
 
 - **Opus 5, Opus 5.5, Sonnet 5.5 and Haiku 5.5** (2026-10-10, the 6/29 and 9/24
   sheets, one strip set each, 10 runs of each setting per sheet; the Opus
   releases at `high` only, Sonnet 5.5 and Haiku 5.5 at every effort from `low`
   to `max`): each run was judged cell by cell against the sheet's answer key,
   and each sweep's two runs were voted as ingest votes them. Per sheet of about
-  28 boards, averaged over both sheets:
+  28 boards, averaged over both sheets. These runs predate the prompt's rule for
+  dots, and their key held the printed numbers of boards 20 and 21, which every
+  run read, so each figure for misread cells is one too low, and each for wrong
+  cells past the vote up to one:
 
   | Setting                | Cost per sheet | Misread cells per run | Boards sent to review | Wrong cells past the vote |
   | ---------------------- | -------------: | --------------------: | --------------------: | ------------------------: |
@@ -93,6 +137,11 @@ Supports the **Model** bullet in spec.md #extraction.
 
 Supports spec.md #extraction-effort.
 
+- **Opus 5.6 from `medium` to `xhigh`** (2026-12-22, from the sweeps behind the
+  newest entry in #model-choice): `high` misread 0.53 cells a run to `medium`'s
+  0.75, for about a cent more a sheet. `xhigh` tied with `high` at 0.49, and
+  took twice as long. A sheet costs about \$0.05 more than its two transcription
+  runs, for the layout reading that cuts its strips.
 - **Sonnet 5.5 and Haiku 5.5 from `low` to `max`** (2026-10-10, from the sweeps
   behind the four-release entry in #model-choice):
   - **Sonnet 5.5**: at `low` and `medium` it wrote about 1,500 output tokens,
@@ -106,12 +155,6 @@ Supports spec.md #extraction-effort.
     9,000 tokens a run at `low` to about 60,000 at `max`, and its time from half
     a minute to four minutes. A run cost about a cent below `max` and three
     cents at `max`.
-- **Opus 5.5 at `high` against `medium`** (2026-09-24, the 6/29 sheet, 10 runs
-  at each effort over three strip sets): the two efforts read the sheet alike to
-  within a cell or two a sweep. On the one ambiguous call that was not noise,
-  `high` read the parseable value where `medium` did not. A sheet's two
-  transcription runs cost about \$0.34 at `high` and \$0.32 at `medium`, plus
-  about \$0.05 for the layout reading that cuts its strips.
 
 ## Arithmetic check {#arithmetic-check}
 
