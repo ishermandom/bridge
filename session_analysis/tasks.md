@@ -192,6 +192,16 @@ output, parsed into the canonical model.
 - [ ] Tell the extraction prompt that a crossed-out circle counts as no circle.
   - Rationale: its `#markup` rule drops scratched-out content but names no
     marks, and on 2026-10-26 a crossed-out circle was transcribed as a real one.
+- [ ] Tell the extraction prompt that a digit written over a printed board
+      number replaces it.
+  - Rationale: the prompt says only to transcribe the number as written. On the
+    6/29 sheet, Opus 5.6 at `high` read two such corrections in just 4 runs of
+    10, though it read them in all 10 at `xhigh` (measurements.md
+    #model-choice). A missed correction files two boards under each other's
+    numbers.
+  - Note: any prompt change retires the comparison's stored runs
+    (scratch/README.md #stored-workload), so make this change together with the
+    crossed-out circle's.
 - [ ] Parse a contract cell that writes the double after the declarer.
   - Rationale: models.md `#contract-parsing` reads the penalty only before the
     declarer, but the user sometimes writes it after — `2SE*-4` on 2026-10-22,
@@ -670,6 +680,10 @@ The lane settles the sheet with the user in chat:
   - Note: `models.SheetImage` already records how a session's scan was read, so
     the release belongs there — for the layout reading and for the transcription
     runs, which are separate calls.
+  - Note: until then, the CLI's own transcripts name the release behind each
+    call, in the `~/.claude/projects/` directory named for the vision model's
+    scratch directory. They could backfill the sheets already ingested, for as
+    long as the CLI keeps them.
 
 ---
 
