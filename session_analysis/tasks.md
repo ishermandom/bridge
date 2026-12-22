@@ -473,6 +473,19 @@ The lane settles the sheet with the user in chat:
     Review has corrected it by hand on two sheets, 2026-11-28 and 2026-11-30.
   - Open question: name the pattern in the extraction prompt, or have the parser
     flag an alert mark followed by a one-digit subscript as a likely range.
+- [ ] Decide how to mark an insufficient bid that was accepted.
+  - Rationale: an insufficient bid stands when the next player accepts it, and
+    the auction continues from it. The sheet then rightly records a bid that
+    does not outrank the one before, but no notation says it was accepted. On
+    2026-12-21, board 18's North bid `1S` over `2D`, the user's partner accepted
+    it, and the user wrote `1S!!` for want of a mark. With nothing to go on,
+    extraction read the `!!` as an alert, the parser flagged the bid as
+    `auction_rank_not_increasing` at high severity, and review cleared the alert
+    and settled the flag by hand. The transcript shows a bare `(1S)`, with
+    nothing to explain it.
+  - Open question: the mark itself, and where the record keeps it. A flag on
+    `AuctionEntry` beside `alerted` would let the parser take the bid without
+    flagging it, and let the transcript show the acceptance.
 - [ ] Keep what the model said, so a parser fix need not re-buy it.
       {#keep-raw-transcriptions}
   - Rationale: `parse_and_assemble_voted_session` consumes both raw model
