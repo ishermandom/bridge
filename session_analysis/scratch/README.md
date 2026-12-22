@@ -132,6 +132,18 @@ PYTHONPATH=. uv run --project . python \
   --settled-session "$sheet/answer-key.json"
 ```
 
+To compare settings over the whole workload, `workload_comparison.py` judges
+every sheet the same way and averages each setting's scores, weighting the
+sheets equally. The table in measurements.md #model-choice is its output. It
+leaves out, by name, any setting not yet run on every sheet. `--sheets`
+restricts it to the sheets named, which is how that table's column for the
+dotted sheets was made.
+
+```sh
+PYTHONPATH=. uv run --project . python \
+  session_analysis/scratch/workload_comparison.py "$workload"
+```
+
 - **Name a release, not an alias.** A run's file is named for the model asked
   for, so a run of `sonnet` after the alias moves would overwrite the runs of
   the release it used to name.

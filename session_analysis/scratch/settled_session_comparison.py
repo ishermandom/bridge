@@ -218,7 +218,7 @@ class CellTally:
 
 @dataclasses.dataclass(frozen=True)
 class Run:
-  """One transcription run: its setting, source file, rows, and cost."""
+  """One transcription run: its setting, source file, rows, cost, and time."""
 
   setting: str
   path: pathlib.Path
@@ -227,6 +227,7 @@ class Run:
   transcription: str
   raw_rows: tuple[Mapping[str, str], ...]
   cost_usd: float
+  wall_seconds: float
 
 
 @dataclasses.dataclass
@@ -284,6 +285,7 @@ def load_runs(
           transcription=transcription,
           raw_rows=tuple(json.loads(transcription)['sheet']['boards']),
           cost_usd=record['cost_usd'],
+          wall_seconds=record['wall_seconds'],
         )
       )
   # A changed prompt changes what every setting was asked to do, so runs under
