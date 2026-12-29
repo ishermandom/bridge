@@ -13,7 +13,7 @@ this project's data sits under `session_analysis`:
 
 ```text
 bridge-private/session_analysis/
-├── configuration.toml  the player name and ACBL number
+├── configuration.toml  the user's own settings, partners' preferences included
 ├── scoresheets/
 │   ├── inbox/      scans waiting to be digitized
 │   ├── archive/    scans already digitized
@@ -69,8 +69,8 @@ class PrivateTree:
   def configuration_file(self) -> Path:
     """The settings particular to whoever runs this; `configuration` reads it.
 
-    A full name and a player number identify a real person, so the file belongs
-    here rather than in the public repository.
+    It names real people, the user and their partners, so the file belongs here
+    rather than in the public repository.
     """
     return self.root / 'configuration.toml'
 

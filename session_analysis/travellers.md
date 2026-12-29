@@ -536,19 +536,23 @@ consequence is simply an un-enriched record, surfaced through the escape hatch.
 
 ## Configuration {#configuration}
 
-Reconciliation and acquisition need a small amount of stable, user-specific
-configuration, kept out of the code. Where the private data lives is not part of
-it — that is found rather than configured, per [Storage and PII](#pii).
+Reconciliation, acquisition and the transcripts need a small amount of stable,
+user-specific configuration, kept out of the code. Where the private data lives
+is not part of it — that is found rather than configured, per
+[Storage and PII](#pii).
 
 - **The user's name** in full, for our-row matching. One value covers every form
   the captures on hand print, because the surname is derived from it rather than
   configured beside it — see [Finding our row](#finding-our-row).
 - **The ACBL player number**, which keys both fetch surfaces.
+- **What each partner's transcripts hold**, since partners differ in which parts
+  they use. A default covers every partner not named, so a one-off partnership
+  needs no edit. `configuration.TranscriptSettings` lists the choices.
 
 It lives in one TOML file in the private tree, read by
 `unreviewed.configuration`. Beside the data rather than in the public repo for
-the reason the captures themselves are, per [Storage and PII](#pii): a full name
-and a player number identify a real person. TOML rather than the JSON every
+the reason the captures themselves are, per [Storage and PII](#pii): the names
+and the player number identify real people. TOML rather than the JSON every
 record on disk uses, because this is the one file a person writes by hand — and
 unlike JSON, TOML takes the comments a file edited about once a year wants.
 

@@ -658,10 +658,6 @@ The lane settles the sheet with the user in chat:
     file.
   - Note: an unknown footer should fall back to the literal normalization it
     does today, not fail — a game played once should not need a config edit.
-  - Note: `configuration._what_is_wrong` names a rejected setting by the first
-    element of its location, which for a table is the table itself, so a blank
-    alias reports as `cannot use event_aliases` without saying which one.
-    Confirmed against pydantic; worth widening when the table lands.
   - Note: the vote should compare whatever normalization this settles on, not
     the raw footer text. One live sheet reports a high-severity disagreement
     between `Santa Clara Wed. aft teams` and `Santa Clara wed. aft. teams`,
@@ -787,12 +783,12 @@ text, and how the table's result compares with what the deal allowed.
 
 `unreviewed.transcript` reads a stored session back: a summary by role and seat,
 a line per board in the sheet's own shorthand, and a table for working out what
-the session could have scored.
-`python -m session_analysis.unreviewed.transcript` prints the records it is
-given, or every stored one, and `--page` writes each as a web page for pasting
-into an email, beside its plain text in the private tree's `transcripts/`. The
-comparisons themselves, and what their silences mean, are argued in
-`unreviewed.double_dummy_comparison`.
+the session could have scored. Which of those parts a partner gets is set in the
+private tree's configuration. `python -m session_analysis.unreviewed.transcript`
+prints the records it is given, or every stored one, and `--page` writes each as
+a web page for pasting into an email, beside its plain text in the private
+tree's `transcripts/`. The comparisons themselves, and what their silences mean,
+are argued in `unreviewed.double_dummy_comparison`.
 
 - [ ] Score each board in its game's own unit — matchpoints or IMPs — with a
       single unit shared by every board in a session. {#score-in-game-units}

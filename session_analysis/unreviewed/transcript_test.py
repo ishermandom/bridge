@@ -14,7 +14,7 @@ is for is finding records on disk, so a stream would test something else.
 
 import datetime
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -58,12 +58,35 @@ from session_analysis.models import (
 from session_analysis.private_paths import PrivateTree
 from session_analysis.testing import provenance
 from session_analysis.testing.deals import a_deal_the_lead_decides
+from session_analysis.unreviewed.configuration import (
+  Configuration,
+  ConfigurationError,
+  TranscriptPreferences,
+  TranscriptSettings,
+)
 from session_analysis.unreviewed.transcript import (
   main,
+  preferences_for,
   render_session,
   transcript_of,
 )
 from session_analysis.unreviewed.transcript_layout import Table, as_plain_text
+
+# Every part a transcript can hold, the boards in their sections. The tests use
+# these preferences unless they are about leaving something out.
+_EVERY_PART = TranscriptPreferences(
+  splits_boards_by_player=True,
+  shows_error_lines=True,
+  shows_could_have_table=True,
+)
+
+# As little as a transcript can hold, for telling a partner's own preferences
+# from the default ones.
+_FEWEST_PARTS = TranscriptPreferences(
+  splits_boards_by_player=False,
+  shows_error_lines=False,
+  shows_could_have_table=False,
+)
 
 
 def _make_number(number: int) -> BoardNumber:
@@ -246,7 +269,10 @@ def _board_line(board: Board, *, shows_call_annotations: bool = False) -> str:
 
 
 def _board_table_lines(
-  session: Session, *, shows_call_annotations: bool = False
+  session: Session,
+  *,
+  preferences: TranscriptPreferences = _EVERY_PART,
+  shows_call_annotations: bool = False,
 ) -> list[str]:
   """The lines of the transcript's table of boards, in plain text.
 
@@ -257,7 +283,7 @@ def _board_table_lines(
   table = next(
     block
     for block in transcript_of(
-      session, shows_call_annotations=shows_call_annotations
+      session, preferences, shows_call_annotations=shows_call_annotations
     )
     if isinstance(block, Table) and block.allows_notes_between_rows
   )
@@ -286,7 +312,7 @@ def _first_board_line(
 
 def _lines_of(session: Session) -> str:
   """The whole transcript, as one string, for asserting on a run of lines."""
-  return '\n'.join(render_session(session))
+  return '\n'.join(render_session(session, _EVERY_PART))
 
 
 # --- the auction, in the sheet's own marks ---
@@ -888,7 +914,10 @@ def test_a_single_matchpoint_is_singular() -> None:
 def test_the_header_names_the_session_and_its_date() -> None:
   session = _make_session(_make_board(auction=[_make_bid(1, Strain.CLUBS)]))
 
-  assert next(iter(render_session(session))) == 'Monday Pairs — 2026-06-29'
+  assert (
+    next(iter(render_session(session, _EVERY_PART)))
+    == 'Monday Pairs — 2026-06-29'
+  )
 
 
 def test_the_header_leaves_out_the_stored_key() -> None:
@@ -899,7 +928,7 @@ def test_the_header_leaves_out_the_stored_key() -> None:
 
   # The stored key names the same session as the event and date, so a session
   # with no recap to link has a header of one line.
-  assert list(render_session(session))[1] == ''
+  assert list(render_session(session, _EVERY_PART))[1] == ''
 
 
 def test_a_date_the_footer_did_not_yield_says_so() -> None:
@@ -907,7 +936,10 @@ def test_a_date_the_footer_did_not_yield_says_so() -> None:
     _make_board(auction=[_make_bid(1, Strain.CLUBS)]), date=None
   )
 
-  assert next(iter(render_session(session))) == 'Monday Pairs — date not read'
+  assert (
+    next(iter(render_session(session, _EVERY_PART)))
+    == 'Monday Pairs — date not read'
+  )
 
 
 def test_the_header_links_each_recap_published_for_the_session() -> None:
@@ -927,7 +959,7 @@ def test_the_header_links_each_recap_published_for_the_session() -> None:
 
   # In plain text, each address follows on a comment line of its own, and the
   # sites' names are left to the web page.
-  assert list(render_session(session))[:4] == [
+  assert list(render_session(session, _EVERY_PART))[:4] == [
     'Monday Pairs — 2026-06-29',
     'Recaps:',
     '- https://acbl.example.com/details/1',
@@ -946,7 +978,7 @@ def test_a_lone_recap_is_named_in_the_singular() -> None:
     ),
   )
 
-  assert list(render_session(session))[1:3] == [
+  assert list(render_session(session, _EVERY_PART))[1:3] == [
     'Recap:',
     '- https://live.example.com/1/summary',
   ]
@@ -1218,14 +1250,19 @@ def test_a_board_scored_but_otherwise_unrecorded_is_transcribed() -> None:
 def test_a_session_whose_every_row_was_blank_says_so() -> None:
   session = _make_session(Board(number=BoardNumber(raw='')))
 
-  assert list(render_session(session))[-1] == 'This session recorded no boards.'
+  assert (
+    list(render_session(session, _EVERY_PART))[-1]
+    == 'This session recorded no boards.'
+  )
 
 
 def test_a_line_carries_no_trailing_whitespace() -> None:
   session = _make_session(_make_board(5, auction=[_make_bid(1, Strain.CLUBS)]))
 
   assert [
-    line for line in render_session(session) if line != line.rstrip()
+    line
+    for line in render_session(session, _EVERY_PART)
+    if line != line.rstrip()
   ] == []
 
 
@@ -1459,7 +1496,7 @@ def test_a_costly_lead_by_the_opponents_gets_no_comment() -> None:
     ),
   )
 
-  lines = render_session(_make_session(board))
+  lines = render_session(_make_session(board), _EVERY_PART)
 
   assert not [line for line in lines if 'DD lead' in line]
 
@@ -1488,7 +1525,7 @@ def test_a_blank_line_closes_off_a_board_s_comments() -> None:
     our_side=Side.EAST_WEST,
   )
 
-  lines = list(render_session(_make_session(costly_lead, plain)))
+  lines = list(render_session(_make_session(costly_lead, plain), _EVERY_PART))
 
   comment = lines.index('- DD lead: any heart')
   assert lines[comment + 1] == ''
@@ -1508,7 +1545,7 @@ def test_a_comment_ending_the_boards_is_followed_by_no_extra_blank() -> None:
     ),
   )
 
-  lines = list(render_session(_make_session(board)))
+  lines = list(render_session(_make_session(board), _EVERY_PART))
 
   # With no matchpoints there is no could-have table below the boards, so the
   # comment is the transcript's last line: no blank row trails it.
@@ -1521,7 +1558,9 @@ def test_a_session_no_traveller_has_reached_says_so() -> None:
   )
 
   assert [
-    line for line in render_session(session) if 'No traveller' in line
+    line
+    for line in render_session(session, _EVERY_PART)
+    if 'No traveller' in line
   ] == ['No traveller has reached this session; nothing to compare against.']
 
 
@@ -1529,7 +1568,9 @@ def test_a_session_a_traveller_has_reached_carries_no_caveat() -> None:
   session = _make_session(_make_board(5, auction=[_make_bid(1, Strain.CLUBS)]))
 
   assert not [
-    line for line in render_session(session) if 'No traveller' in line
+    line
+    for line in render_session(session, _EVERY_PART)
+    if 'No traveller' in line
   ]
 
 
@@ -1539,7 +1580,9 @@ def test_a_session_that_recorded_nothing_carries_no_caveat() -> None:
   # There was nothing to compare in the first place, so the absence of a
   # traveller is not something a reader of this session needs to be told.
   assert not [
-    line for line in render_session(session) if 'No traveller' in line
+    line
+    for line in render_session(session, _EVERY_PART)
+    if 'No traveller' in line
   ]
 
 
@@ -1651,7 +1694,7 @@ def test_a_seating_names_each_player_s_error_line() -> None:
     seating=seating,
   )
 
-  lines = list(render_session(session))
+  lines = list(render_session(session, _EVERY_PART))
 
   assert [line for line in lines if line.endswith('error =')] == [
     'PL error =',
@@ -1717,7 +1760,7 @@ def test_the_summary_comes_under_its_heading() -> None:
     _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8)
   )
 
-  lines = list(render_session(session))
+  lines = list(render_session(session, _EVERY_PART))
 
   assert lines.index('Summary') < lines.index('E error =')
 
@@ -1726,7 +1769,7 @@ def test_a_session_with_nothing_to_summarize_has_no_summary_heading() -> None:
   # No matchpoints, no double-dummy counts, and no seat of ours to total under.
   session = _make_session(_make_board(5, auction=[_make_bid(1, Strain.CLUBS)]))
 
-  assert 'Summary' not in list(render_session(session))
+  assert 'Summary' not in list(render_session(session, _EVERY_PART))
 
 
 def test_the_top_shares_the_first_heading_s_line() -> None:
@@ -1853,7 +1896,7 @@ def test_the_could_have_table_comes_under_its_heading() -> None:
     _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8)
   )
 
-  lines = list(render_session(session))
+  lines = list(render_session(session, _EVERY_PART))
 
   heading = lines.index('What we could have done')
   assert lines[heading + 2].startswith('[place overall]')
@@ -2026,6 +2069,138 @@ def test_a_session_without_matchpoints_has_no_could_have_table() -> None:
   assert 'Can Do' not in _lines_of(session)
 
 
+# --- each partner's preferences ---
+
+
+def _make_seated_session() -> Session:
+  """First Last declares board 1 and Partner Last board 2, both scored.
+
+  Split into sections, the partner's board 2 comes before board 1.
+  """
+  seating = Seating(
+    player='First Last',
+    partner='Partner Last',
+    player_seats={
+      Side.EAST_WEST: PlayerSeat(
+        seat=Direction.EAST, source=SeatingSource.MANUAL
+      )
+    },
+  )
+  return _make_session(
+    _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8),
+    _make_scored_board(2, declarer=Direction.WEST, matchpoints=2, top=8),
+    seating=seating,
+  )
+
+
+def test_boards_left_unsplit_run_in_the_sheet_s_order() -> None:
+  preferences = TranscriptPreferences(
+    splits_boards_by_player=False,
+    shows_error_lines=True,
+    shows_could_have_table=True,
+  )
+
+  lines = _board_table_lines(_make_seated_session(), preferences=preferences)
+
+  # The first line is the top over the matchpoints, with no heading beside it.
+  assert [line.split('\t')[0] for line in lines] == ['', '#1', '#2']
+
+
+def test_a_transcript_can_leave_out_the_error_lines() -> None:
+  preferences = TranscriptPreferences(
+    splits_boards_by_player=True,
+    shows_error_lines=False,
+    shows_could_have_table=True,
+  )
+
+  lines = list(render_session(_make_seated_session(), preferences))
+
+  assert not [line for line in lines if line.endswith('error =')]
+  # The rest of the summary stays, under its heading.
+  assert 'Summary' in lines
+  assert '50.00%\tNet, across 2 hands' in lines
+
+
+def test_a_transcript_can_leave_out_the_could_have_table() -> None:
+  preferences = TranscriptPreferences(
+    splits_boards_by_player=True,
+    shows_error_lines=True,
+    shows_could_have_table=False,
+  )
+
+  lines = list(render_session(_make_seated_session(), preferences))
+
+  assert 'What we could have done' not in lines
+  # The transcript ends on the last of the boards.
+  assert lines[-1].startswith('#1')
+
+
+def _make_configuration(settings: TranscriptSettings) -> Configuration:
+  """The configuration of a player named First Last."""
+  return Configuration(
+    player_name='First Last',
+    acbl_player_number='0000000',
+    transcripts=settings,
+  )
+
+
+def _make_session_named(*names: str) -> Session:
+  """A session of one board, whose traveller prints our pair as `names`."""
+  board = _make_board(5, auction=[_make_bid(1, Strain.CLUBS)])
+  our_pair = PairIdentity(number='3', side=Side.EAST_WEST, names=names)
+  return _make_session(board.model_copy(update={'our_pair': our_pair}))
+
+
+def test_a_partner_with_preferences_of_their_own_gets_them() -> None:
+  settings = TranscriptSettings(
+    default=_EVERY_PART, partners={'Partner Surname': _FEWEST_PARTS}
+  )
+  session = _make_session_named('First Last', 'Partner Surname')
+
+  assert (
+    preferences_for(session, _make_configuration(settings)) == _FEWEST_PARTS
+  )
+
+
+def test_a_partner_printed_by_surname_alone_is_still_recognized() -> None:
+  settings = TranscriptSettings(
+    default=_EVERY_PART, partners={'Partner Surname': _FEWEST_PARTS}
+  )
+  session = _make_session_named('Last', 'Surname')
+
+  assert (
+    preferences_for(session, _make_configuration(settings)) == _FEWEST_PARTS
+  )
+
+
+def test_a_partner_sharing_the_player_s_surname_is_not_matched_on_it() -> None:
+  settings = TranscriptSettings(
+    default=_EVERY_PART, partners={'Partner Last': _FEWEST_PARTS}
+  )
+  # The bare `Last` is First Last, playing with someone else.
+  session = _make_session_named('Last', 'Other')
+
+  assert preferences_for(session, _make_configuration(settings)) == _EVERY_PART
+
+
+def test_any_other_partner_gets_the_default_preferences() -> None:
+  settings = TranscriptSettings(
+    default=_EVERY_PART, partners={'Partner Surname': _FEWEST_PARTS}
+  )
+  session = _make_session_named('First Last', 'Other Player')
+
+  assert preferences_for(session, _make_configuration(settings)) == _EVERY_PART
+
+
+def test_a_session_naming_no_partner_gets_the_default_preferences() -> None:
+  settings = TranscriptSettings(
+    default=_EVERY_PART, partners={'Partner Surname': _FEWEST_PARTS}
+  )
+  session = _make_session(_make_board(5))
+
+  assert preferences_for(session, _make_configuration(settings)) == _EVERY_PART
+
+
 # --- the command ---
 
 
@@ -2036,14 +2211,37 @@ def _write_record(directory: Path, session: Session) -> Path:
   return record
 
 
+def _refuse_page(path: Path, page: str) -> None:
+  """The page writer for tests that expect no page: any page is a failure."""
+  raise AssertionError(f'wrote an unexpected page to {path}')
+
+
+def _run_command(
+  arguments: Sequence[str],
+  *,
+  settings: TranscriptSettings | None = None,
+  write_page: Callable[[Path, str], None] = _refuse_page,
+) -> int:
+  """The command's exit status, run with a stand-in tree and configuration.
+
+  Every partner gets every part of a transcript unless `settings` says
+  otherwise.
+  """
+  configuration = _make_configuration(
+    settings or TranscriptSettings(default=_EVERY_PART, partners={})
+  )
+  return main(
+    arguments,
+    find_private_tree=lambda: PrivateTree(Path('private')),
+    load_configuration=lambda tree: configuration,
+    write_page=write_page,
+  )
+
+
 def _page_of(record: Path) -> str:
   """The one page `--page` makes of `record`, captured rather than written."""
   pages: dict[Path, str] = {}
-  main(
-    [str(record), '--page'],
-    find_private_tree=lambda: PrivateTree(Path('private')),
-    write_page=pages.__setitem__,
-  )
+  _run_command([str(record), '--page'], write_page=pages.__setitem__)
   [page] = pages.values()
   return page
 
@@ -2062,7 +2260,7 @@ def test_the_command_transcribes_a_record_it_is_given(
   )
   record = _write_record(tmp_path, session)
 
-  status = main([str(record)])
+  status = _run_command([str(record)])
 
   assert status == 0
   assert '#5\t4CW+4' in capsys.readouterr().out
@@ -2076,9 +2274,46 @@ def test_the_command_writes_call_annotations_when_asked(
   )
   record = _write_record(tmp_path, session)
 
-  main([str(record), '--call-annotations'])
+  _run_command([str(record), '--call-annotations'])
 
   assert '#5\t3C!' in capsys.readouterr().out
+
+
+def test_the_command_transcribes_each_session_as_its_partner_prefers(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  settings = TranscriptSettings(
+    default=_EVERY_PART, partners={'Partner Surname': _FEWEST_PARTS}
+  )
+  record = _write_record(
+    tmp_path, _make_session_named('First Last', 'Partner Surname')
+  )
+
+  _run_command([str(record)], settings=settings)
+
+  output = capsys.readouterr().out
+  assert '#5' in output
+  assert 'error =' not in output
+
+
+def test_the_command_stops_at_a_configuration_it_cannot_read(
+  tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+  record = _write_record(tmp_path, _make_session(_make_board()))
+
+  def unreadable(tree: PrivateTree) -> Configuration:
+    raise ConfigurationError('the configuration states no transcripts')
+
+  status = main(
+    [str(record)],
+    find_private_tree=lambda: PrivateTree(Path('private')),
+    load_configuration=unreadable,
+  )
+
+  captured = capsys.readouterr()
+  assert status == 1
+  assert not captured.out
+  assert 'states no transcripts' in captured.err
 
 
 def test_the_command_separates_two_records_with_a_blank_line(
@@ -2091,7 +2326,7 @@ def test_the_command_separates_two_records_with_a_blank_line(
     tmp_path, _make_session(_make_board(), session_key='pabc-mon-2026-07-06')
   )
 
-  main([str(first), str(second)])
+  _run_command([str(first), str(second)])
 
   assert '\n\nMonday Pairs' in capsys.readouterr().out
 
@@ -2102,7 +2337,7 @@ def test_the_command_reports_a_record_that_holds_no_session(
   record = tmp_path / 'broken.json'
   record.write_text('{"event": "Monday Pairs"}')
 
-  status = main([str(record)])
+  status = _run_command([str(record)])
 
   captured = capsys.readouterr()
   assert status == 1
@@ -2120,7 +2355,7 @@ def test_the_command_transcribes_the_records_it_can_read(
     _make_session(_make_board(5, auction=[_make_bid(1, Strain.CLUBS)])),
   )
 
-  status = main([str(broken), str(readable)])
+  status = _run_command([str(broken), str(readable)])
 
   captured = capsys.readouterr()
   # One unreadable record costs its own transcript, not the run's.
@@ -2140,11 +2375,7 @@ def test_the_command_writes_a_page_beside_the_plain_text(
   )
   pages: dict[Path, str] = {}
 
-  status = main(
-    [str(record), '--page'],
-    find_private_tree=lambda: PrivateTree(Path('private')),
-    write_page=pages.__setitem__,
-  )
+  status = _run_command([str(record), '--page'], write_page=pages.__setitem__)
 
   assert status == 0
   # Named for its session, as the plain text transcript beside it is.
@@ -2166,10 +2397,8 @@ def test_each_session_gets_a_page_of_its_own(tmp_path: Path) -> None:
   )
   pages: dict[Path, str] = {}
 
-  main(
-    [str(first), str(second), '--page'],
-    find_private_tree=lambda: PrivateTree(Path('private')),
-    write_page=pages.__setitem__,
+  _run_command(
+    [str(first), str(second), '--page'], write_page=pages.__setitem__
   )
 
   assert sorted(pages) == [
@@ -2178,24 +2407,20 @@ def test_each_session_gets_a_page_of_its_own(tmp_path: Path) -> None:
   ]
 
 
-def test_a_page_with_no_private_tree_to_go_to_is_not_written(
+def test_the_command_stops_without_a_private_tree(
   tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
   record = _write_record(tmp_path, _make_session(_make_board()))
-  pages: dict[Path, str] = {}
 
   def no_private_tree() -> PrivateTree:
     raise RuntimeError('no bridge-private beside this checkout')
 
-  status = main(
-    [str(record), '--page'],
-    find_private_tree=no_private_tree,
-    write_page=pages.__setitem__,
-  )
+  status = main([str(record)], find_private_tree=no_private_tree)
 
+  captured = capsys.readouterr()
   assert status == 1
-  assert not pages
-  assert 'private tree' in capsys.readouterr().err
+  assert not captured.out
+  assert 'private tree' in captured.err
 
 
 def test_a_page_that_cannot_be_written_fails_the_run(
@@ -2206,11 +2431,7 @@ def test_a_page_that_cannot_be_written_fails_the_run(
   def unwritable(path: Path, page: str) -> None:
     raise PermissionError(f'{path} is read-only')
 
-  status = main(
-    [str(record), '--page'],
-    find_private_tree=lambda: PrivateTree(Path('private')),
-    write_page=unwritable,
-  )
+  status = _run_command([str(record), '--page'], write_page=unwritable)
 
   assert status == 1
   assert 'could not write' in capsys.readouterr().err

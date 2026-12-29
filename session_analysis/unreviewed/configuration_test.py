@@ -16,9 +16,20 @@ from session_analysis.private_paths import PrivateTree
 from session_analysis.unreviewed.configuration import (
   Configuration,
   ConfigurationError,
+  TranscriptPreferences,
   load_configuration,
   read_configuration,
 )
+
+# The part of a configuration most tests here are not about.
+_TRANSCRIPTS = """
+[transcripts.default]
+splits_boards_by_player = true
+shows_error_lines = false
+shows_could_have_table = false
+
+[transcripts.partners]
+"""
 
 
 def _read(text: str) -> Configuration:
@@ -32,10 +43,16 @@ def _read(text: str) -> Configuration:
 def test_every_setting_reaches_the_configuration() -> None:
   configuration = _read(
     'player_name = "First Last"\nacbl_player_number = "0000000"\n'
+    + _TRANSCRIPTS
   )
 
   assert configuration.player_name == 'First Last'
   assert configuration.acbl_player_number == '0000000'
+  assert configuration.transcripts.default == TranscriptPreferences(
+    splits_boards_by_player=True,
+    shows_error_lines=False,
+    shows_could_have_table=False,
+  )
 
 
 def test_a_player_number_keeps_its_leading_zeros() -> None:
@@ -43,9 +60,31 @@ def test_a_player_number_keeps_its_leading_zeros() -> None:
   # reading it as a number would drop the zeros it starts with.
   configuration = _read(
     'player_name = "First Last"\nacbl_player_number = "0001234"\n'
+    + _TRANSCRIPTS
   )
 
   assert configuration.acbl_player_number == '0001234'
+
+
+def test_a_partner_s_transcript_preferences_are_read_under_their_name() -> None:
+  configuration = _read(
+    'player_name = "First Last"\nacbl_player_number = "0000000"\n'
+    + _TRANSCRIPTS
+    + """
+    [transcripts.partners."Partner Last"]
+    splits_boards_by_player = false
+    shows_error_lines = true
+    shows_could_have_table = true
+    """
+  )
+
+  assert configuration.transcripts.partners == {
+    'Partner Last': TranscriptPreferences(
+      splits_boards_by_player=False,
+      shows_error_lines=True,
+      shows_could_have_table=True,
+    )
+  }
 
 
 # --- a configuration that cannot be used ---
@@ -53,7 +92,7 @@ def test_a_player_number_keeps_its_leading_zeros() -> None:
 
 def test_a_missing_setting_is_named() -> None:
   with pytest.raises(ConfigurationError) as raised:
-    _read('player_name = "First Last"\n')
+    _read('player_name = "First Last"\n' + _TRANSCRIPTS)
 
   assert 'acbl_player_number' in str(raised.value)
 
@@ -63,10 +102,29 @@ def test_a_setting_written_the_wrong_way_is_not_called_missing() -> None:
   # key sitting there, so being told it is absent sends them looking for
   # nothing.
   with pytest.raises(ConfigurationError) as raised:
-    _read('player_name = "First Last"\nacbl_player_number = 1234\n')
+    _read(
+      'player_name = "First Last"\nacbl_player_number = 1234\n' + _TRANSCRIPTS
+    )
 
   assert 'cannot use acbl_player_number' in str(raised.value)
   assert 'states no' not in str(raised.value)
+
+
+def test_a_missing_setting_inside_a_table_is_named_by_its_whole_path() -> None:
+  with pytest.raises(ConfigurationError) as raised:
+    _read(
+      'player_name = "First Last"\nacbl_player_number = "0000000"\n'
+      + _TRANSCRIPTS
+      + """
+      [transcripts.partners."Partner Last"]
+      splits_boards_by_player = false
+      shows_could_have_table = true
+      """
+    )
+
+  assert 'transcripts.partners.Partner Last.shows_error_lines' in str(
+    raised.value
+  )
 
 
 def test_a_file_that_is_not_toml_at_all_is_reported_as_such() -> None:
@@ -89,7 +147,7 @@ def test_a_setting_left_blank_is_not_taken_as_supplied() -> None:
   # match no row in any traveller and report itself as a session that never
   # names us, far from the file that is actually unfinished.
   with pytest.raises(ConfigurationError) as raised:
-    _read('player_name = ""\nacbl_player_number = "0000000"\n')
+    _read('player_name = ""\nacbl_player_number = "0000000"\n' + _TRANSCRIPTS)
 
   assert 'cannot use player_name' in str(raised.value)
 
@@ -103,6 +161,7 @@ def test_the_configuration_is_read_from_the_tree_it_accompanies(
   tree = PrivateTree(tmp_path)
   tree.configuration_file.write_text(
     'player_name = "First Last"\nacbl_player_number = "0000000"\n'
+    + _TRANSCRIPTS
   )
 
   assert load_configuration(tree).player_name == 'First Last'

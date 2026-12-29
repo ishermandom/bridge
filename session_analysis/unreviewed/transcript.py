@@ -100,6 +100,12 @@ twice, under `Actual` and `Can Do`, beside an empty `Action`, so that the reader
 can fill in what a better action would have scored. The line above that table
 leaves blanks, in square brackets, for where the better score would have placed.
 
+A partner's transcripts can leave some of this out.
+`configuration.TranscriptSettings` says, partner by partner, whether the lines
+for counting errors and the table of what we could have done are there, and
+whether the boards are split into sections or run in one list, in the sheet's
+order.
+
 Two kinds of link lead out to what the transcript cannot hold itself. A line
 under the header links each recap published for the session — the ACBL's and the
 club's own, whichever of them its travellers were fetched from. And each board's
@@ -135,8 +141,10 @@ from session_analysis.models import (
 from session_analysis.private_paths import PrivateTree, discover_private_tree
 from session_analysis.travellers import TravellerSource
 from session_analysis.unreviewed import (
+  configuration,
   double_dummy_comparison,
   lead_spelling,
+  reconciliation,
   session_summary,
   solver_links,
 )
@@ -244,17 +252,48 @@ _AUCTION_WIDTH = 16.75
 _MATCHPOINTS_COLUMN = 3
 
 
+def preferences_for(
+  session: Session, settings: configuration.Configuration
+) -> configuration.TranscriptPreferences:
+  """The preferences of whichever partner this session was played with.
+
+  The partner is recognized by the names the session's travellers print our pair
+  under. The default preferences serve a partner with none of their own, and a
+  session no traveller has reached, which names nobody.
+  """
+  # The player's own name is set aside, since a partner sharing the player's
+  # surname would otherwise match it wherever a traveller prints surnames alone.
+  partner_names = {
+    name
+    for board in session.boards
+    if board.our_pair
+    for name in board.our_pair.names
+    if not reconciliation.names_player(name, player_name=settings.player_name)
+  }
+  for partner, preferences in settings.transcripts.partners.items():
+    if any(
+      reconciliation.names_player(name, player_name=partner)
+      for name in partner_names
+    ):
+      return preferences
+  return settings.transcripts.default
+
+
 def transcript_of(
-  session: Session, *, shows_call_annotations: bool = False
+  session: Session,
+  preferences: configuration.TranscriptPreferences,
+  *,
+  shows_call_annotations: bool = False,
 ) -> Sequence[Block]:
   """The whole of one session, as blocks `transcript_layout` lays out.
 
-  Everything a transcript shows is worked out from the session alone:
+  Everything a transcript says is worked out from the session alone:
   reconciliation has already written the travellers' contribution onto each
   board, so rendering reads no other record.
 
   Args:
     session: the session to transcribe.
+    preferences: which parts to include, and how to list the boards.
     shows_call_annotations: whether each call carries its announcement and alert
       mark, as `2D_H` or `3C!`, rather than standing bare as `2D` or `3C`.
   """
@@ -265,7 +304,8 @@ def transcript_of(
 
   comparisons = double_dummy_comparison.compare_boards(session)
   summary = session_summary.summarize(played, comparisons, session.seating)
-  summarized = [*_error_lines(summary), *_summary_blocks(summary)]
+  error_lines = _error_lines(summary) if preferences.shows_error_lines else ()
+  summarized = [*error_lines, *_summary_blocks(summary)]
   return (
     header,
     # A heading over nothing would mislead, so a session with nothing to
@@ -276,15 +316,22 @@ def transcript_of(
       comparisons,
       summary,
       session.seating,
+      splits_boards_by_player=preferences.splits_boards_by_player,
       shows_call_annotations=shows_call_annotations,
     ),
-    *_could_have_blocks(played, summary, session.seating),
+    *(
+      _could_have_blocks(played, summary, session.seating)
+      if preferences.shows_could_have_table
+      else ()
+    ),
   )
 
 
-def render_session(session: Session) -> Iterator[str]:
+def render_session(
+  session: Session, preferences: configuration.TranscriptPreferences
+) -> Iterator[str]:
   """The transcript of one session as plain text, a line at a time."""
-  return as_plain_text(transcript_of(session))
+  return as_plain_text(transcript_of(session, preferences))
 
 
 def _header(session: Session, *, has_played_boards: bool) -> Paragraph:
@@ -536,15 +583,17 @@ def _board_table(
   summary: session_summary.SessionSummary,
   seating: Seating | None,
   *,
+  splits_boards_by_player: bool,
   shows_call_annotations: bool,
 ) -> Table:
   """The boards as one table, in sections by who of us declared or led.
 
-  Each section opens on a heading, such as `PL declaring`, and the sections
-  follow the summary's groups in the summary's order, so a reader can look from
-  a summary row to its boards. The top shares the first heading's line, set over
-  the matchpoints. One table holds them all so that the columns line up from one
-  section to the next.
+  Without `splits_boards_by_player`, they run in one list instead, with no
+  heading. Otherwise each section opens on a heading, such as `PL declaring`,
+  and the sections follow the summary's groups in the summary's order, so a
+  reader can look from a summary row to its boards. The top shares the first
+  heading's line, set over the matchpoints. One table holds them all so that the
+  columns line up from one section to the next.
 
   Each board's number links to the solver, where the board has a deal to open
   there, so in plain text a board's line can carry the link's address on a line
@@ -553,8 +602,13 @@ def _board_table(
   notes between its rows, and holds the auctions, whose lengths vary most, to a
   set width.
   """
+  sections = (
+    _board_sections(boards, summary, seating)
+    if splits_boards_by_player
+    else [_BoardSection(heading=None, boards=tuple(boards))]
+  )
   rows: list[TableRow] = []
-  for index, section in enumerate(_board_sections(boards, summary, seating)):
+  for index, section in enumerate(sections):
     # Bold and larger on the web page, so that the eye finds where each section
     # starts.
     heading = (
@@ -1161,6 +1215,9 @@ def main(
   argv: Sequence[str] | None = None,
   *,
   find_private_tree: Callable[[], PrivateTree] = discover_private_tree,
+  load_configuration: Callable[
+    [PrivateTree], configuration.Configuration
+  ] = configuration.load_configuration,
   write_page: Callable[[Path, str], None] = _write_page,
 ) -> int:
   """Transcribe each session record named, or every stored one.
@@ -1170,21 +1227,30 @@ def main(
 
   Args:
     argv: the command line, without the program's name; `sys.argv`'s when None.
-    find_private_tree: locates the private tree, which holds the stored records
-      and the transcripts; injectable so tests never touch the real one.
+    find_private_tree: locates the private tree, which holds the configuration,
+      the stored records and the transcripts; injectable so tests never touch
+      the real one.
+    load_configuration: reads the configuration in that tree, which says what
+      each partner's transcripts hold; injectable so tests need no file.
     write_page: writes a page to a path; injectable so tests need no disk.
 
   Returns:
-    The exit status: non-zero if any record could not be read, or any page
-    written, so a run that skipped one is distinguishable from one that did
-    everything asked of it.
+    The exit status: non-zero if the configuration or any record could not be
+    read, or any page written, so a run that skipped one is distinguishable
+    from one that did everything asked of it.
   """
   arguments = _parse_args(argv)
+  tree = _private_tree(find_private_tree)
+  if not tree:
+    return 1
+  try:
+    settings = load_configuration(tree)
+  except configuration.ConfigurationError as error:
+    print(error, file=sys.stderr)
+    return 1
+
   records: Sequence[Path] = arguments.records
   if not records:
-    tree = _private_tree(find_private_tree)
-    if not tree:
-      return 1
     records = _stored_records(tree)
     if not records:
       print('No sessions have been digitized yet.', file=sys.stderr)
@@ -1199,18 +1265,21 @@ def main(
     # Built lazily, so that each session prints as soon as it is transcribed,
     # rather than all of them at the end.
     _print_transcripts(
-      transcript_of(session, shows_call_annotations=shows_call_annotations)
+      transcript_of(
+        session,
+        preferences_for(session, settings),
+        shows_call_annotations=shows_call_annotations,
+      )
       for session in sessions
     )
     return status
 
-  tree = _private_tree(find_private_tree)
-  if not tree:
-    return 1
   for session in sessions:
     path = tree.transcripts / f'{session.session_key}.html'
     transcript = transcript_of(
-      session, shows_call_annotations=shows_call_annotations
+      session,
+      preferences_for(session, settings),
+      shows_call_annotations=shows_call_annotations,
     )
     page = as_web_page(_session_title(session), [transcript])
     try:

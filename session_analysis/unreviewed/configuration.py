@@ -2,18 +2,20 @@
 # SPDX-License-Identifier: MIT
 """The user-specific settings this pipeline reads rather than hard-codes.
 
-Two values are particular to whoever runs this and stable across every run: the
-name our row in a traveller is matched on, and the ACBL player number both fetch
-surfaces index a player's results by. travellers.md `#configuration` settles
-what they are and why each is configuration rather than code.
+Some values are particular to whoever runs this and stable across every run: the
+name our row in a traveller is matched on, the ACBL player number both fetch
+surfaces index a player's results by, and what each partner's transcripts hold.
+travellers.md `#configuration` settles what they are and why each is
+configuration rather than code.
 
 They are read from one TOML file in the private tree, never this repository,
-because both identify a real person. Every setting is required — a file stating
-one of them is incomplete rather than partial. travellers.md `#configuration`
-argues both choices.
+because they identify real people. Every setting is required — a file stating
+only some of them is incomplete rather than partial. travellers.md
+`#configuration` argues both choices.
 """
 
 import tomllib
+from collections.abc import Mapping
 from typing import Annotated, BinaryIO
 
 import pydantic
@@ -41,6 +43,44 @@ Setting = Annotated[
 ]
 
 
+class TranscriptPreferences(FrozenModel):
+  """What the transcripts for one partner hold, and how they list the boards."""
+
+  # Whether the boards are split into sections by which of us declared or led.
+  # Otherwise they run in one list, in the sheet's order.
+  splits_boards_by_player: bool
+  # Whether the summary opens on a line per player for counting their errors.
+  shows_error_lines: bool
+  # Whether the transcript closes on `What we could have done`, the table for
+  # working out what the session could have scored.
+  shows_could_have_table: bool
+
+
+class TranscriptSettings(FrozenModel):
+  """What each partner's transcripts hold: a default, and the exceptions.
+
+  In the file, each partner who differs has a table of their own:
+
+  ```toml
+  [transcripts.default]
+  splits_boards_by_player = true
+  shows_error_lines = false
+  shows_could_have_table = false
+
+  [transcripts.partners."First Last"]
+  splits_boards_by_player = false
+  shows_error_lines = true
+  shows_could_have_table = true
+  ```
+  """
+
+  # For a partner `partners` does not name, and for a session naming no partner.
+  default: TranscriptPreferences
+  # Keyed by the partner's name in full, which a capture printing the surname
+  # alone matches too. An empty table when no partner differs.
+  partners: Mapping[Setting, TranscriptPreferences]
+
+
 class Configuration(FrozenModel):
   """What this pipeline needs to know about the person running it."""
 
@@ -51,6 +91,7 @@ class Configuration(FrozenModel):
   # Keys both ACBL fetch surfaces; a string because it is an identifier that may
   # carry leading zeros, never a number to do arithmetic on.
   acbl_player_number: Setting
+  transcripts: TranscriptSettings
 
 
 def read_configuration(source: BinaryIO) -> Configuration:
@@ -96,14 +137,14 @@ def _what_is_wrong(error: pydantic.ValidationError) -> str:
   """
   problems = error.errors()
   absent = [
-    str(problem['loc'][0])
+    _setting_path(problem['loc'])
     for problem in problems
     if problem['loc'] and problem['type'] == 'missing'
   ]
   # Carrying pydantic's own word for what is wrong with the value, since unlike
   # an absence the fault is in what was written rather than in the writing.
   unusable = [
-    f'{problem["loc"][0]} ({problem["msg"].casefold()})'
+    f'{_setting_path(problem["loc"])} ({problem["msg"].casefold()})'
     for problem in problems
     if problem['loc'] and problem['type'] != 'missing'
   ]
@@ -121,6 +162,11 @@ def _what_is_wrong(error: pydantic.ValidationError) -> str:
     return f'the configuration cannot be read: {error}'
 
   return f'the configuration {"; ".join(complaints)}'
+
+
+def _setting_path(location: tuple[int | str, ...]) -> str:
+  """Where a setting sits in the file: `transcripts.default`, for example."""
+  return '.'.join(str(step) for step in location)
 
 
 def load_configuration(tree: PrivateTree) -> Configuration:
