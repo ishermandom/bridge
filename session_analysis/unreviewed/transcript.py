@@ -7,11 +7,10 @@ and a player does not. This module renders the record as a transcript for the
 player: a summary of how the session went, a line per board, and a table for
 working out what the session could have scored.
 
-Its shape follows its use. The whole transcript is pasted into an email to a
-partner, who replies with comments under the boards they concern, and the board
-lines are pasted into a spreadsheet. Those two uses take two layouts, plain text
-and the web page `--page` writes, and `transcript_layout` lays the one
-transcript built here out either way.
+Its shape follows its use. The transcript is written as a web page and pasted
+from there into an email to a partner, who replies with comments under the
+boards they concern. This module decides what the page says, and
+`transcript_layout` lays it out.
 
 The board lines are in the sheet's own notation, rather than a canonical prose
 spelling. Whoever wrote the sheet already reads its shorthand fluently, so a
@@ -110,14 +109,13 @@ Two kinds of link lead out to what the transcript cannot hold itself. A line
 under the header links each recap published for the session — the ACBL's and the
 club's own, whichever of them its travellers were fetched from. And each board's
 number links to a double-dummy solver, set up on the board as the table played
-it (`solver_links`). Plain text has nothing to click, so there each address goes
-on a comment line under the line holding its link.
+it (`solver_links`).
 """
 
 import argparse
 import dataclasses
 import sys
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path, PurePosixPath
 
@@ -165,7 +163,6 @@ from session_analysis.unreviewed.transcript_layout import (
   Placeholder,
   Table,
   TableRow,
-  as_plain_text,
   as_web_page,
 )
 
@@ -327,13 +324,6 @@ def transcript_of(
   )
 
 
-def render_session(
-  session: Session, preferences: configuration.TranscriptPreferences
-) -> Iterator[str]:
-  """The transcript of one session as plain text, a line at a time."""
-  return as_plain_text(transcript_of(session, preferences))
-
-
 def _header(session: Session, *, has_played_boards: bool) -> Paragraph:
   """The session's name and date, its recaps, and any caveat about it whole."""
   lines: list[Line] = [_session_title(session)]
@@ -417,11 +407,7 @@ def _summary_blocks(summary: session_summary.SessionSummary) -> Iterator[Block]:
   already said why.
 
   Every row puts its numbers first and its words last, and labels its numbers in
-  their cells rather than under a heading. A tab lines a column up only where
-  all its values end between the same two tab stops, which numbers this short do
-  in nearly any font and a heading such as `hands` does not. The indent leaves a
-  percentage within its stop in a proportional font. A terminal's stops sit
-  closer, and there an indented row's later columns slip one stop right.
+  their cells, so that the table needs no line of headings.
   """
   whole = summary.whole_session
   if not whole.scored and not whole.compared:
@@ -462,7 +448,7 @@ def _summary_blocks(summary: session_summary.SessionSummary) -> Iterator[Block]:
   )
 
   # The blank row stays inside the one table, so that the columns still line up
-  # on the web page from one section to the next.
+  # from one section to the next.
   rows: list[TableRow] = []
   for index, section in enumerate(sections):
     if index:
@@ -470,8 +456,7 @@ def _summary_blocks(summary: session_summary.SessionSummary) -> Iterator[Block]:
     rows.extend(section)
   yield Table(alignments=columns.alignments(), rows=tuple(rows))
 
-  # In italics on the web page, as asides to the table, like the comments under
-  # the boards.
+  # In italics, as asides to the table, like the comments under the boards.
   notes = tuple(
     (Emphasized(note, Emphasis.ASIDE),)
     for note in _summary_notes(summary, columns)
@@ -519,7 +504,7 @@ class _SummaryColumns:
   ) -> tuple[str, ...]:
     """A row breaking a total down: indented two spaces, its label led by a dot.
 
-    The spaces sit inside the first cell, where the web page keeps them as well.
+    The spaces sit inside the first cell, where the page keeps them.
     """
     first, *rest = self.cells(totals, f'· {label}')
     return (f'  {first}', *rest)
@@ -596,11 +581,9 @@ def _board_table(
   columns line up from one section to the next.
 
   Each board's number links to the solver, where the board has a deal to open
-  there, so in plain text a board's line can carry the link's address on a line
-  under it. A board where our lead cost tricks carries a second comment line,
-  naming the leads that would have cost none. On the web page the table allows
-  notes between its rows, and holds the auctions, whose lengths vary most, to a
-  set width.
+  there. A board where our lead cost tricks carries a comment line under it,
+  naming the leads that would have cost none. The table allows notes between its
+  rows, and holds the auctions, whose lengths vary most, to a set width.
   """
   sections = (
     _board_sections(boards, summary, seating)
@@ -609,8 +592,7 @@ def _board_table(
   )
   rows: list[TableRow] = []
   for index, section in enumerate(sections):
-    # Bold and larger on the web page, so that the eye finds where each section
-    # starts.
+    # Bold and larger, so that the eye finds where each section starts.
     heading = (
       Emphasized(section.heading, Emphasis.HEADING) if section.heading else ''
     )
@@ -719,8 +701,7 @@ def _board_rows(
     )
     safe_leads = compared.safe_leads if compared else None
     if safe_leads:
-      # Italic on the web page, setting the comment apart from the board lines
-      # around it.
+      # Italic, setting the comment apart from the board lines around it.
       comment = Emphasized(_spell_safe_leads(safe_leads), Emphasis.ASIDE)
       rows.append(FullWidthRow(comment))
     follows_comment = bool(safe_leads)
@@ -735,9 +716,9 @@ def _board_cells(
 ) -> tuple[Cell, ...]:
   """One board's line, a cell empty where nothing was recorded or compared.
 
-  The web page draws the contract and result bold, as what a reader scans the
-  lines for, follows the matchpoints with their share of the top, and colors
-  each count by the way it went.
+  The page draws the contract and result bold, as what a reader scans the lines
+  for, follows the matchpoints with their share of the top, and colors each
+  count by the way it went.
   """
   number = _spell_number(board.number, prefix='#')
   solver_link = solver_links.solver_link(board)
@@ -759,7 +740,7 @@ def _matchpoints_cell(board: Board) -> Cell:
   A count, `6 mps`, reads as a score at a glance, where a label leading the
   number does not register on a skim. The share reads the same whatever the top,
   where the matchpoints alone mean little without it. It follows in parentheses,
-  muted on the web page, as `6 mps (67%)`.
+  muted, as `6 mps (67%)`.
 
   Empty until a traveller supplies the matchpoints, and without a share where
   none supplied the top.
@@ -767,7 +748,7 @@ def _matchpoints_cell(board: Board) -> Cell:
   if board.matchpoints is None:
     return ''
   # One matchpoint is singular, as a reader would say it. The space keeps the
-  # count and its unit on one line of the web page.
+  # count and its unit on one line.
   unit = 'mp' if board.matchpoints == 1 else 'mps'
   score = f'{_spell_matchpoints(board.matchpoints)}\N{NO-BREAK SPACE}{unit}'
   if not board.matchpoint_top:
@@ -787,9 +768,8 @@ def _matchpoints_cell(board: Board) -> Cell:
 def _gain_cell(label: str, tricks_gained: int | None) -> Cell:
   """What our side gained on one of the counts, as a cell of a board's line.
 
-  On the web page a gain is drawn blue and a loss red, label and value alike, so
-  that the eye finds the boards that went either way. A board that came out even
-  stays plain.
+  A gain is drawn blue and a loss red, label and value alike, so that the eye
+  finds the boards that went either way. A board that came out even stays plain.
   """
   spelled = _spell_gain(label, tricks_gained)
   # Neither an even board nor one left uncompared went either way.
@@ -826,9 +806,6 @@ def _could_have_blocks(
   )
   yield Paragraph((standing,))
 
-  # In a proportional font these headings overrun a tab stop, so in plain text
-  # the header row drifts right of the columns beneath it. That is accepted: the
-  # body rows still line up, and the web page's table is exact.
   rows: list[TableRow] = [('Board', '', 'By', 'Actual', 'Can Do', 'Action')]
   for board in boards:
     score = _spell_score(board.matchpoints)
@@ -843,8 +820,6 @@ def _could_have_blocks(
       )
     )
   average = _spell_percentage(summary.whole_session.percentage)
-  # Labelled in the contract's column, which is as wide as the label, so that in
-  # plain text the averages reach the same tab stop as the scores above.
   rows.append(('', 'AVERAGE', '', average, average, ''))
   yield Table(
     alignments=(
@@ -921,8 +896,8 @@ def _spell_bidding(board: Board, *, shows_call_annotations: bool) -> Cell:
   annotation is written out apart from the contract too: run together, `1N_F`
   and `1NW+1` would read `1N_FW+1`, the declarer lost in the announcement.
 
-  Either way, the web page draws the contract and its result bold: the final bid
-  with what the cell adds to it, or the contract cell written out.
+  Either way, the contract and its result are drawn bold: the final bid with
+  what the cell adds to it, or the contract cell written out.
   """
   resolution = board.outcome.resolution if board.outcome else None
   if isinstance(resolution, PlayedContract):
@@ -951,8 +926,8 @@ def _spell_bidding(board: Board, *, shows_call_annotations: bool) -> Cell:
 def _bidding_cell(calls: str, contract: str) -> Cell:
   """Calls and then a contract as one cell, a space apart.
 
-  On the web page the contract is bold, so that the eye finds it and its result
-  first. Either may be empty, and then the cell holds the other alone.
+  The contract is bold, so that the eye finds it and its result first. Either
+  may be empty, and then the cell holds the other alone.
   """
   if not contract:
     return calls
@@ -1138,7 +1113,7 @@ def _spell_lead(lead: Lead | None) -> str:
   The label is what separates `9oH` from a call: both are a digit and a letter,
   and the `o` for the spoken 'of' is the only thing between them. A space sets
   the label off from the card, which `=` would run into, and keeps the two on
-  one line of the web page.
+  one line.
 
   A lead the sheet recorded as not played — a cell struck through rather than
   illegible — carries no issue and no card, and shows as written.
@@ -1157,9 +1132,9 @@ def _spell_lead(lead: Lead | None) -> str:
 def _spell_safe_leads(safe_leads: double_dummy_comparison.SafeLeads) -> str:
   """The leads that would have cost nothing, as a comment line under a board.
 
-  For example, `- DD lead: any spade`. The dash marks it as a comment, as it
-  does the solver link's address in plain text, and `DD` says whose judgment of
-  safe it is: the double dummy's, which sees all four hands.
+  For example, `- DD lead: any spade`. The dash marks it as a comment, and `DD`
+  says whose judgment of safe it is: the double dummy's, which sees all four
+  hands.
   """
   return f'- DD lead: {lead_spelling.spell_safe_leads(safe_leads)}'
 
@@ -1222,8 +1197,8 @@ def main(
 ) -> int:
   """Transcribe each session record named, or every stored one.
 
-  Prints the transcripts as plain text, or with `--page` writes each as a web
-  page instead, beside its plain text in the private tree's `transcripts`.
+  Each is written as a web page in the private tree's `transcripts`, named for
+  its session.
 
   Args:
     argv: the command line, without the program's name; `sys.argv`'s when None.
@@ -1261,19 +1236,6 @@ def main(
   ]
   status = 0 if len(sessions) == len(records) else 1
   shows_call_annotations: bool = arguments.call_annotations
-  if not arguments.page:
-    # Built lazily, so that each session prints as soon as it is transcribed,
-    # rather than all of them at the end.
-    _print_transcripts(
-      transcript_of(
-        session,
-        preferences_for(session, settings),
-        shows_call_annotations=shows_call_annotations,
-      )
-      for session in sessions
-    )
-    return status
-
   for session in sessions:
     path = tree.transcripts / f'{session.session_key}.html'
     transcript = transcript_of(
@@ -1304,20 +1266,11 @@ def _private_tree(
     return None
 
 
-def _print_transcripts(transcripts: Iterable[Sequence[Block]]) -> None:
-  """Print each transcript as plain text, a blank line between two."""
-  for index, transcript in enumerate(transcripts):
-    if index:
-      print()
-    for line in as_plain_text(transcript):
-      print(line)
-
-
 def _read_session(record: Path) -> Session | None:
   """The session a record holds, or None with a complaint on standard error.
 
   A record that cannot be read costs its own transcript and not the run's:
-  pointed at a whole tree, the command should still print the records it can.
+  pointed at a whole tree, the command should still transcribe those it can.
   """
   try:
     text = record.read_text()
@@ -1349,20 +1302,15 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
   parser = argparse.ArgumentParser(
     description='Transcribe a digitized session: a summary, a line per board '
     'in the shorthand the scoresheet itself was written in, and a table for '
-    'working out what the session could have scored.'
+    'working out what the session could have scored. Each transcript is written '
+    "as a web page in the private tree's transcripts/, for pasting into an "
+    'email.'
   )
   parser.add_argument(
     'records',
     nargs='*',
     type=Path,
     help='the session records to transcribe; every stored session by default',
-  )
-  parser.add_argument(
-    '--page',
-    action='store_true',
-    help='write each transcript as a web page beside its plain text, in the '
-    "private tree's transcripts/, instead of printing it; a page's tables keep "
-    'their columns lined up when pasted into an email',
   )
   parser.add_argument(
     '--call-annotations',

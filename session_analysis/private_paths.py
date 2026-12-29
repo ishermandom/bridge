@@ -127,11 +127,10 @@ class PrivateTree:
 
   @property
   def transcripts(self) -> Path:
-    """Sessions rendered to read back, as `<session-key>.txt` and `.html`.
+    """Sessions rendered to read back, as `<session-key>.html`.
 
-    The plain text is saved from `transcript`'s output, and `transcript --page`
-    writes each page beside it, where the user's own login can open both. Both
-    are regenerable from the session records.
+    `transcript` writes each page here, where the user's own login can open it.
+    Every page is regenerable from its session record.
     """
     return self.root / 'transcripts'
 

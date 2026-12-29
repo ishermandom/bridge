@@ -1,34 +1,22 @@
 # Copyright 2026 Ilya Sherman (ishermandom@)
 # SPDX-License-Identifier: MIT
-"""Laying a transcript out two ways: as plain text, and as a web page.
+"""Laying a transcript out as a web page, for pasting into an email.
 
-A transcript goes two places. Its board lines are pasted into a spreadsheet, and
-the whole of it into an email. A spreadsheet splits pasted text into cells at
-its tabs, so plain text separates a table's columns with tabs, and its rows
-paste one value to a cell.
-
-Tabs line columns up only as far as tab stops allow, in any font: a value ends
-somewhere between two stops, and the tab carries the next column to the second.
-So a column lines up wherever all its values end between the same two stops,
-however wide their characters are drawn — which short values such as numbers
-usually do, and runs of words usually do not. Only a real table lines up
-whatever its values, so the web page draws one, with each column aligned the way
-its values read best. The exception is a table whose rows a reader writes notes
-between, which the page sets as lines of text instead.
-
-A transcript is therefore built once, as a short run of blocks, and laid out by
-whichever of the two functions here its reader needs.
+A transcript is built as a short run of blocks, and `as_web_page` lays them out.
+Its tables are real tables, each column aligned the way its values read best.
+The exception is a table whose rows a reader writes notes between, which the
+page sets as lines of text instead.
 """
 
 import dataclasses
 import enum
 import html
 import math
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 
 class Alignment(enum.StrEnum):
-  """Where a table column's values sit within it, on the web page."""
+  """Where a table column's values sit within it."""
 
   LEFT = 'left'
   CENTER = 'center'
@@ -39,8 +27,8 @@ class Alignment(enum.StrEnum):
 class Placeholder:
   """Text for the reader to replace, written in square brackets.
 
-  The web page also draws it in red, the color a reader fills it in with, so
-  that typing over it keeps the color.
+  It is drawn in red, the color a reader fills it in with, so that typing over
+  it keeps the color.
   """
 
   text: str
@@ -48,13 +36,7 @@ class Placeholder:
 
 @dataclasses.dataclass(frozen=True)
 class Link:
-  """Text that leads to a web address.
-
-  The web page makes the text itself the link. Plain text has no links, so it
-  keeps the text where it stands, as part of what its line says, and gives the
-  address a line of its own under the line or row holding it, written as a
-  comment is: a dash, then the address.
-  """
+  """Text that is itself a link to a web address."""
 
   text: str
   url: str
@@ -62,23 +44,16 @@ class Link:
 
 @dataclasses.dataclass(frozen=True)
 class LinkList:
-  """Links named one after another, such as the places a session is published.
+  """Links named one after another, a comma between two.
 
-  The web page names each in turn, a comma between two, with every name the link
-  itself. Plain text leaves the names out and gives each address its comment
-  line, as it does for a lone `Link`. A lone link's text is part of what its
-  line says, where these names only say where each address leads, and the
-  address says that itself.
+  For example, the places a session is published: `ACBL, club`.
   """
 
   links: tuple[Link, ...]
 
 
 class Emphasis(enum.Enum):
-  """How a run of text stands apart from the rest of its line on the web page.
-
-  Plain text has no typography, so there the text reads as written.
-  """
+  """How a run of text stands apart from the rest of its line."""
 
   # Gray, for what a reader passes over on the way to what they scan for.
   MUTED = enum.auto()
@@ -102,7 +77,7 @@ class Emphasis(enum.Enum):
 
 @dataclasses.dataclass(frozen=True)
 class Emphasized:
-  """Text set in an emphasis of its own on the web page."""
+  """Text set in an emphasis of its own."""
 
   text: str
   emphasis: Emphasis
@@ -139,17 +114,16 @@ class ColumnLabel:
   """A table row labeling one column, its text set over that column's values.
 
   For example, `ColumnLabel(3, Emphasized('TOP=5 mps', Emphasis.ASIDE))` sets an
-  italic `TOP=5 mps` over the fourth column. Plain text writes it as a row whose
-  other cells are empty, so that it lands in its column when pasted into a
-  spreadsheet. A table allowing notes lines it up with the column's values, past
-  the separator they open with, and leaves the rest of its line empty — a held
-  column without the dots a value would lead across from.
+  italic `TOP=5 mps` over the fourth column, the row's other cells empty. A
+  table allowing notes lines it up with the column's values, past the separator
+  they open with, and leaves the rest of its line empty — a held column without
+  the dots a value would lead across from.
 
   A heading for the rows below can open the label's line, as `PL declaring`
-  does. Plain text and a real table write it in the first cell. A table allowing
-  notes runs it across the empty columns before the label without widening any
-  of them, so that the label still lands over its column, and sets the label's
-  text on the heading's baseline, though the heading may be set larger.
+  does. A real table writes it in the first cell. A table allowing notes runs it
+  across the empty columns before the label without widening any of them, so
+  that the label still lands over its column, and sets the label's text on the
+  heading's baseline, though the heading may be set larger.
   """
 
   # The column's place, counting the first as 0.
@@ -158,9 +132,8 @@ class ColumnLabel:
   # Text opening the label's line, or '' for none. It needs a label past the
   # first column, the column it fills.
   heading: str | Emphasized = ''
-  # Whether the web page sets a gap above the label, so that it reads with the
-  # rows below it rather than with whatever comes before. Plain text, which sets
-  # a blank line between blocks anyway, adds nothing.
+  # Whether a gap is set above the label, so that it reads with the rows below
+  # it rather than with whatever comes before.
   is_set_apart: bool = False
 
   def __post_init__(self) -> None:
@@ -185,7 +158,7 @@ class AlignedParts:
   For example, `AlignedParts(('5♠X', 'E', '+5'))` above `AlignedParts(('3N',
   'S', '+4'))` sets the declarers one under the other, and the results likewise,
   with a small gap between neighboring parts. The parts stay one value in one
-  cell, so they copy from either layout as `5♠XE+5` and `3NS+4`.
+  cell, so they copy as `5♠XE+5` and `3NS+4`.
 
   Every such cell in a column has the same number of parts, and its table is a
   monospaced one, whose equal letters make a part's width easy to foresee.
@@ -207,14 +180,13 @@ TableRow = tuple[Cell, ...] | FullWidthRow | ColumnLabel
 class Table:
   """Rows whose cells line up in columns."""
 
-  # One per column; plain text has no use for them.
+  # One per column.
   alignments: tuple[Alignment, ...]
   rows: tuple[TableRow, ...]
-  # Whether a reader should be able to write notes between its rows on the web
-  # page. Most email editors can type into a row of a pasted table but cannot
-  # add one, so the page sets such a table's rows as lines of text instead, each
-  # cell held to its column's width. Plain text, where a new line can go
-  # anywhere, lays it out like any other table.
+  # Whether a reader should be able to write notes between its rows. Most email
+  # editors can type into a row of a pasted table but cannot add one, so the
+  # page sets such a table's rows as lines of text instead, each cell held to
+  # its column's width.
   allows_notes_between_rows: bool = False
   # For a table allowing notes, a width in em to hold its second column to,
   # rather than setting the column as wide as its widest value. Sizing a column
@@ -247,9 +219,8 @@ class Table:
 class Heading:
   """A heading opening a part of the page, such as `Summary`.
 
-  On the web page it is set as `Emphasis.HEADING` sets a run of text, a little
-  closer to what it heads than to what comes before; in plain text it is a line
-  of its own.
+  It is set as `Emphasis.HEADING` sets a run of text, a little closer to what it
+  heads than to what comes before.
   """
 
   text: str
@@ -257,45 +228,6 @@ class Heading:
 
 # What a transcript is built from: headings, runs of lines, and tables.
 Block = Heading | Paragraph | Table
-
-
-def as_plain_text(blocks: Sequence[Block]) -> Iterator[str]:
-  """The blocks as lines of text, a blank line between one block and the next.
-
-  A table's cells are separated by tabs. Empty cells at the end of a row are
-  dropped, since a run of trailing tabs says nothing and pastes as nothing. The
-  address of each link follows the line or row holding it, on a line of its own.
-
-  A non-breaking space is written as an ordinary one. On the web page it keeps
-  two words on one line, as `6 mps`, but plain text is never rewrapped, and a
-  pasted cell is better without a character that looks like a space and is not
-  one.
-  """
-  for line in _plain_lines(blocks):
-    yield line.replace('\N{NO-BREAK SPACE}', ' ')
-
-
-def _plain_lines(blocks: Sequence[Block]) -> Iterator[str]:
-  """The blocks as lines of text, before their spaces are made ordinary."""
-  for index, block in enumerate(blocks):
-    if index:
-      yield ''
-    if isinstance(block, Heading):
-      yield block.text
-    elif isinstance(block, Paragraph):
-      for line in block.lines:
-        yield _line_text(line)
-        yield from _link_lines(() if isinstance(line, str) else line)
-    else:
-      for row in block.rows:
-        if isinstance(row, FullWidthRow):
-          yield _text_of(row.content)
-        else:
-          cells = _cells_of(row, len(block.alignments))
-          yield '\t'.join(_cell_text(cell) for cell in cells).rstrip('\t')
-          yield from _link_lines(
-            piece for cell in cells for piece in _cell_pieces(cell)
-          )
 
 
 def _cells_of(
@@ -317,15 +249,6 @@ def _cells_of(
   return tuple(cells)
 
 
-def _line_text(line: Line) -> str:
-  """One line as plain text."""
-  if isinstance(line, str):
-    return line
-  # A list of links ending the line is left out, which would otherwise leave the
-  # space that set it off trailing with nothing after it.
-  return ''.join(_text_of(piece) for piece in line).rstrip()
-
-
 def _cell_pieces(cell: Cell) -> tuple[CellPiece, ...]:
   """A cell's pieces, whether it holds one or a run of them."""
   if isinstance(cell, AlignedParts):
@@ -334,33 +257,13 @@ def _cell_pieces(cell: Cell) -> tuple[CellPiece, ...]:
 
 
 def _cell_text(cell: Cell) -> str:
-  """One cell as plain text."""
+  """The text of a cell, its links and emphasis left off."""
   return ''.join(_text_of(piece) for piece in _cell_pieces(cell))
 
 
-def _text_of(piece: Piece) -> str:
-  """A piece of a line, or of a cell, as plain text.
-
-  A placeholder is set in its square brackets, and a link keeps its text, its
-  address left for a line below. A list of links leaves out the names, and
-  emphasized text reads as written.
-  """
-  if isinstance(piece, Placeholder):
-    return f'[{piece.text}]'
-  if isinstance(piece, Link | Emphasized):
-    return piece.text
-  if isinstance(piece, LinkList):
-    return ''
-  return piece
-
-
-def _link_lines(pieces: Iterable[Piece]) -> Iterator[str]:
-  """A comment line for each link among `pieces`, carrying its address."""
-  for piece in pieces:
-    if isinstance(piece, Link):
-      yield f'- {piece.url}'
-    elif isinstance(piece, LinkList):
-      yield from (f'- {link.url}' for link in piece.links)
+def _text_of(piece: CellPiece) -> str:
+  """The text of one piece of a cell."""
+  return piece if isinstance(piece, str) else piece.text
 
 
 def as_web_page(title: str, documents: Sequence[Sequence[Block]]) -> str:
@@ -432,7 +335,7 @@ _CELL_STYLE = 'padding: 0 1.5em 0 0; white-space: nowrap; vertical-align: top'
 # non-breaking, so that the email keeps the whole gap rather than collapsing it
 # to one space, while a line too long for a narrow screen can still wrap after
 # the dot.
-_VALUE_SEPARATOR: tuple[Piece, ...] = (
+_VALUE_SEPARATOR: tuple[CellPiece, ...] = (
   '\N{NO-BREAK SPACE}' * 2,
   Emphasized('\N{MIDDLE DOT}', Emphasis.MUTED),
   '\N{NO-BREAK SPACE} ',

@@ -427,11 +427,11 @@ The lane settles the sheet with the user in chat:
    needs clarifying or review in chat, and apply the user's fixes there.
 3. Once every detail is settled, re-fetch the travellers: a site can publish a
    correction hours after the game, as both did on 2026-11-02.
-4. Only then save the sheet's transcript as text in the private tree's
-   `transcripts/`, where the user opens it, and write its page beside it with
-   `transcript --page`. Before writing either, record which seat the user took
-   in each direction with
-   `python -m session_analysis.unreviewed.seating RECORD NW`, so that both name
+4. Only then write the sheet's transcript to the private tree's `transcripts/`,
+   where the user opens it, with
+   `python -m session_analysis.unreviewed.transcript RECORD`. Before writing it,
+   record which seat the user took in each direction with
+   `python -m session_analysis.unreviewed.seating RECORD NW`, so that it names
    the partners by initials. No sheet or traveller says who sat where, so ask
    alongside step 2's questions.
 
@@ -785,10 +785,10 @@ text, and how the table's result compares with what the deal allowed.
 a line per board in the sheet's own shorthand, and a table for working out what
 the session could have scored. Which of those parts a partner gets is set in the
 private tree's configuration. `python -m session_analysis.unreviewed.transcript`
-prints the records it is given, or every stored one, and `--page` writes each as
-a web page for pasting into an email, beside its plain text in the private
-tree's `transcripts/`. The comparisons themselves, and what their silences mean,
-are argued in `unreviewed.double_dummy_comparison`.
+writes each record it is given, or every stored one, as a web page in the
+private tree's `transcripts/`, for pasting into an email. The comparisons
+themselves, and what their silences mean, are argued in
+`unreviewed.double_dummy_comparison`.
 
 - [ ] Score each board in its game's own unit — matchpoints or IMPs — with a
       single unit shared by every board in a session. {#score-in-game-units}
@@ -888,12 +888,12 @@ are argued in `unreviewed.double_dummy_comparison`.
     weigh each choice once; not yet raised with the user.
 - [ ] Name a transcript page for its record's file rather than its session key.
       {#page-by-record-stem}
-  - Rationale: `transcript --page` writes `<session_key>.html`, but a sheet
-    after the first in its scan carries a `-p2` suffix in its record's file name
-    and not in its key (`session_keys.record_stem`). The 2026-11-28 and
-    2026-11-29 afternoon pages were each renamed by hand to match its record and
-    its plain text. Two sheets of one scan sharing a footer, the case the suffix
-    exists for, would write one page over the other.
+  - Rationale: `transcript` writes `<session_key>.html`, but a sheet after the
+    first in its scan carries a `-p2` suffix in its record's file name and not
+    in its key (`session_keys.record_stem`). The 2026-11-28 and 2026-11-29
+    afternoon pages were each renamed by hand to match its record. Two sheets of
+    one scan sharing a footer, the case the suffix exists for, would write one
+    page over the other.
 - [ ] Decide whether the transcript should be able to show the sheet's marks on
       demand.
   - Open question: that the transcript leaves out boxes, alert marks, circled

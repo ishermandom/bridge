@@ -1,6 +1,6 @@
 # Copyright 2026 Ilya Sherman (ishermandom@)
 # SPDX-License-Identifier: MIT
-"""Tests for laying a transcript's blocks out as plain text and a web page."""
+"""Tests for laying a transcript's blocks out as a web page."""
 
 import pytest
 
@@ -18,76 +18,8 @@ from session_analysis.unreviewed.transcript_layout import (
   Paragraph,
   Placeholder,
   Table,
-  as_plain_text,
   as_web_page,
 )
-
-# --- plain text ---
-
-
-def test_a_table_row_separates_its_cells_with_tabs() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT, Alignment.RIGHT),
-    rows=(('#5', 'MP=6'),),
-  )
-
-  assert list(as_plain_text([table])) == ['#5\tMP=6']
-
-
-def test_empty_cells_at_the_end_of_a_row_are_dropped() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT, Alignment.LEFT, Alignment.LEFT),
-    rows=(('#5', '', ''),),
-  )
-
-  assert list(as_plain_text([table])) == ['#5']
-
-
-def test_an_empty_cell_inside_a_row_keeps_its_place() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT, Alignment.LEFT, Alignment.LEFT),
-    rows=(('#5', '', 'DD+1'),),
-  )
-
-  # Dropping it would shift every later value into the wrong spreadsheet column.
-  assert list(as_plain_text([table])) == ['#5\t\tDD+1']
-
-
-def test_a_full_width_row_is_its_text_alone() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT, Alignment.LEFT),
-    rows=(('#5', 'MP=6'), FullWidthRow('-')),
-  )
-
-  assert list(as_plain_text([table])) == ['#5\tMP=6', '-']
-
-
-def test_plain_text_keeps_the_cells_of_a_table_allowing_notes() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT, Alignment.LEFT, Alignment.LEFT),
-    rows=(('#5', '', 'MP=6'), ('#6', '1H', 'MP=2')),
-    allows_notes_between_rows=True,
-  )
-
-  assert list(as_plain_text([table])) == ['#5\t\tMP=6', '#6\t1H\tMP=2']
-
-
-def test_blocks_are_separated_by_a_blank_line() -> None:
-  blocks = [Paragraph(('first', 'second')), Paragraph(('third',))]
-
-  assert list(as_plain_text(blocks)) == ['first', 'second', '', 'third']
-
-
-def test_a_cell_s_aligned_parts_are_one_value_in_plain_text() -> None:
-  bid = ('5', Emphasized('♠', Emphasis.BLACK_SUIT), 'X')
-  table = Table(
-    alignments=(Alignment.RIGHT, Alignment.LEFT),
-    rows=(('1', AlignedParts((bid, 'E', '+5'))),),
-    is_monospaced=True,
-  )
-
-  assert list(as_plain_text([table])) == ['1\t5♠XE+5']
-
 
 # --- the web page ---
 
@@ -371,19 +303,6 @@ def _label_line(page: str, label: str) -> str:
   return page[start : page.index('</div>', start)]
 
 
-def test_a_column_label_is_written_in_its_column_in_plain_text() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT,) * 4,
-    rows=(ColumnLabel(2, 'TOP=8'), ('#5', '1C', '4.5 mps', 'DD+1')),
-  )
-
-  # Empty cells before it, so that it pastes into its column of a spreadsheet.
-  assert list(as_plain_text([table])) == [
-    '\t\tTOP=8',
-    '#5\t1C\t4.5 mps\tDD+1',
-  ]
-
-
 def test_a_column_label_set_apart_has_a_gap_above_it_on_the_page() -> None:
   table = Table(
     alignments=(Alignment.LEFT,) * 4,
@@ -423,21 +342,6 @@ def test_a_column_label_leaves_a_held_column_without_dots() -> None:
   page = as_web_page('Monday Pairs', [[table]])
 
   assert 'dotted' not in _label_line(page, 'TOP=8')
-
-
-def test_a_column_label_s_heading_opens_its_row_in_plain_text() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT,) * 4,
-    rows=(
-      ColumnLabel(2, 'TOP=8', heading='Hands'),
-      ('#5', '1C', '4.5 mps', 'DD+1'),
-    ),
-  )
-
-  assert list(as_plain_text([table])) == [
-    'Hands\t\tTOP=8',
-    '#5\t1C\t4.5 mps\tDD+1',
-  ]
 
 
 def test_a_real_table_puts_a_label_s_heading_in_the_first_cell() -> None:
@@ -517,12 +421,6 @@ def test_a_column_label_in_the_first_column_cannot_take_a_heading() -> None:
     ColumnLabel(0, 'TOP=8', heading='Hands')
 
 
-def test_a_heading_is_a_line_of_its_own_in_plain_text() -> None:
-  blocks: list[Block] = [Heading('Summary'), Paragraph(('TOP=8',))]
-
-  assert list(as_plain_text(blocks)) == ['Summary', '', 'TOP=8']
-
-
 def test_the_page_sets_a_heading_in_the_heading_emphasis() -> None:
   page = as_web_page('Monday Pairs', [[Heading('Summary')]])
 
@@ -566,15 +464,6 @@ def test_an_emphasized_full_width_row_ends_on_a_plain_character() -> None:
   ) in page
 
 
-def test_plain_text_writes_an_emphasized_full_width_row_as_written() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT, Alignment.LEFT),
-    rows=(FullWidthRow(Emphasized('- a comment', Emphasis.ASIDE)),),
-  )
-
-  assert list(as_plain_text([table])) == ['- a comment']
-
-
 def test_a_paragraph_keeps_its_lines_apart() -> None:
   page = as_web_page('Monday Pairs', [[Paragraph(('E error =', 'W error ='))]])
 
@@ -599,15 +488,6 @@ def test_the_page_separates_one_document_from_the_next_with_a_rule() -> None:
 # --- non-breaking spaces ---
 
 
-def test_plain_text_writes_a_non_breaking_space_as_an_ordinary_one() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT, Alignment.LEFT),
-    rows=(('#5', '6\N{NO-BREAK SPACE}mps'),),
-  )
-
-  assert list(as_plain_text([table])) == ['#5\t6 mps']
-
-
 def test_the_page_keeps_a_non_breaking_space() -> None:
   paragraph = Paragraph(('6\N{NO-BREAK SPACE}mps',))
 
@@ -620,14 +500,6 @@ def test_the_page_keeps_a_non_breaking_space() -> None:
 # --- placeholders ---
 
 
-def test_a_placeholder_is_bracketed_in_plain_text() -> None:
-  paragraph = Paragraph(
-    ((Placeholder('place'), ' earning ', Placeholder('points')),)
-  )
-
-  assert list(as_plain_text([paragraph])) == ['[place] earning [points]']
-
-
 def test_a_placeholder_is_drawn_in_red_on_the_page() -> None:
   paragraph = Paragraph((('earning ', Placeholder('points')),))
 
@@ -637,22 +509,6 @@ def test_a_placeholder_is_drawn_in_red_on_the_page() -> None:
 
 
 # --- emphasis ---
-
-
-def test_emphasized_text_reads_as_written_in_plain_text() -> None:
-  paragraph = Paragraph((('MP=', Emphasized('4.5', Emphasis.STRONG)),))
-
-  assert list(as_plain_text([paragraph])) == ['MP=4.5']
-
-
-def test_a_cell_s_run_of_pieces_is_one_value_in_plain_text() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT, Alignment.LEFT),
-    rows=(('#5', ('1C ', Emphasized('3NS+3', Emphasis.STRONG))),),
-  )
-
-  # No tab inside the run, so the spreadsheet keeps it to one cell.
-  assert list(as_plain_text([table])) == ['#5\t1C 3NS+3']
 
 
 @pytest.mark.parametrize(
@@ -698,38 +554,6 @@ def test_the_page_draws_each_piece_of_a_table_cell_s_run() -> None:
 # --- links ---
 
 
-def test_plain_text_writes_a_link_s_address_on_a_line_under_it() -> None:
-  paragraph = Paragraph(
-    (
-      ('Recap: ', Link('ACBL', 'https://example.com/recap')),
-      'TOP=8',
-    )
-  )
-
-  assert list(as_plain_text([paragraph])) == [
-    'Recap: ACBL',
-    '- https://example.com/recap',
-    'TOP=8',
-  ]
-
-
-def test_plain_text_writes_a_row_s_link_under_the_row() -> None:
-  table = Table(
-    alignments=(Alignment.LEFT, Alignment.LEFT),
-    rows=(
-      (Link('#5', 'https://example.com/5'), '1C'),
-      ('#6', '1H'),
-    ),
-  )
-
-  # The cell keeps the link's text, so the row's columns stay where they were.
-  assert list(as_plain_text([table])) == [
-    '#5\t1C',
-    '- https://example.com/5',
-    '#6\t1H',
-  ]
-
-
 def test_the_page_makes_a_link_s_text_the_link() -> None:
   paragraph = Paragraph((('Recap: ', Link('ACBL', 'https://example.com/')),))
 
@@ -760,23 +584,6 @@ def test_the_page_links_a_cell_of_a_table() -> None:
   page = as_web_page('Monday Pairs', [[table]])
 
   assert 'left"><a href="https://example.com/5">#5</a></td>' in page
-
-
-def test_plain_text_writes_a_link_list_as_its_addresses_alone() -> None:
-  links = LinkList(
-    (
-      Link('ACBL', 'https://acbl.example.com/'),
-      Link('club', 'https://club.example.com/'),
-    )
-  )
-  paragraph = Paragraph((('Recaps: ', links),))
-
-  # The space that set the list off goes with it, rather than trailing.
-  assert list(as_plain_text([paragraph])) == [
-    'Recaps:',
-    '- https://acbl.example.com/',
-    '- https://club.example.com/',
-  ]
 
 
 def test_the_page_names_each_link_of_a_list_a_comma_apart() -> None:
