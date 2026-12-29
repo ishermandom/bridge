@@ -433,7 +433,8 @@ The lane settles the sheet with the user in chat:
    record which seat the user took in each direction with
    `python -m session_analysis.unreviewed.seating RECORD NW`, so that it names
    the partners by initials. No sheet or traveller says who sat where, so ask
-   alongside step 2's questions.
+   alongside step 2's questions. Leave out `--call-annotations` unless the user
+   asks for it on that sheet: an earlier transcript having it is no precedent.
 
 - [ ] Tell a table misread as two abutting panels from a genuine two-panel form.
   - Rationale: `resolve_sheet_geometry` refuses panels that overlap, but two
@@ -513,16 +514,6 @@ The lane settles the sheet with the user in chat:
     carries a full grid geometry, so the cost is nearly nothing. Keeping them
     turns a per-fix repair script into one re-derivation step that works for any
     fix.
-- [ ] Re-render the one stored transcript under its session's real name.
-      {#stale-transcript}
-  - Rationale: `transcripts/unnamed-29d1a35e5cfb.txt` is named for what its
-    record was called before a date was supplied by hand and it was renamed
-    `santa-clara-fri-morn-pairs-2026-09-04`. The name is wrong and stays wrong;
-    re-rendering fixes it and the stale file goes.
-  - Note: nothing gates it now. The double-dummy and play-quality columns the
-    file prints came from the comparison, which has since landed, so
-    `python -m session_analysis.unreviewed.transcript` given that record
-    re-renders it.
 - [ ] Name a dateless session from the scan that carries it. {#date-from-scan}
   - Rationale: a tournament sheet's footer states no date. All eight digitized
     so far leave it blank, across four days of one event, so each files unnamed
@@ -894,6 +885,9 @@ themselves, and what their silences mean, are argued in
     afternoon pages were each renamed by hand to match its record. Two sheets of
     one scan sharing a footer, the case the suffix exists for, would write one
     page over the other.
+  - Note: every run writes pages, so one naming no records does this to the
+    whole store: the sessions with no key all write to `None.html`, each over
+    the last.
 - [ ] Decide whether the transcript should be able to show the sheet's marks on
       demand.
   - Open question: that the transcript leaves out boxes, alert marks, circled
@@ -959,7 +953,11 @@ themselves, and what their silences mean, are argued in
     back to ordinary capitals. Calibri lacks the suit symbols; which font
     Internet Explorer draws them in is unverified. A simulated preview of the
     2026-12-07 transcript, with `simulate_live_mail.py`, the script that made
-    it, is in `/Users/Shared/transfer/transcript-preview/`.
+    it, is in `/Users/Shared/transfer/transcript-preview/`. One of the
+    2026-12-21 transcript, with a stand-in for Consolas in the could-have table,
+    is `live-mail-preview.png` in
+    `/Users/Shared/transfer/transcript-partnerships/`, beside the version of the
+    script that made it.
   - Open question: which fixes to take, given the IE5 quirks findings. A
     screenshot from the partner remains the real check, since nothing on the Mac
     runs Internet Explorer.
@@ -1225,11 +1223,6 @@ rationale lives in the design docs' open-question sections —
 
 **Goal:** tidy-ups that only make sense once the work they trail has landed.
 
-- [ ] Delete or regenerate `transcripts/unnamed-29d1a35e5cfb.txt` in
-      `bridge-private`.
-  - Note: no session record carries that name, so regenerating every transcript
-    left it alone. It is probably a scan's transcript from before its session
-    took a footer key.
 - [ ] Look for a shared shape between the two commands. {#shared-command-shape}
   - Rationale: `unreviewed.fetch_travellers` and `ingest` are both
     `python -m session_analysis.<module>` entry points that find the private
