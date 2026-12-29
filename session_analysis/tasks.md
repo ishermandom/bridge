@@ -957,8 +957,10 @@ comparisons themselves, and what their silences mean, are argued in
     is ignored, so every board-line column but the auction's shrinks to its text
     and the columns drift from line to line. A box held to a width grows to fit
     text it cannot wrap, so the first heading pushes the top right of the
-    scores. Without flex layout the dotted leaders go, and `all-small-caps`
-    falls back to ordinary capitals. Calibri lacks the suit symbols; which font
+    scores. The contracts under `What we could have done` also need `min-width`
+    to line up part by part, and without it keep only the gaps between their
+    parts. Without flex layout the dotted leaders go, and `all-small-caps` falls
+    back to ordinary capitals. Calibri lacks the suit symbols; which font
     Internet Explorer draws them in is unverified. A simulated preview of the
     2026-12-07 transcript, with `simulate_live_mail.py`, the script that made
     it, is in `/Users/Shared/transfer/transcript-preview/`.

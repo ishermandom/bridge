@@ -93,6 +93,11 @@ class Emphasis(enum.Enum):
   # Bold, larger, in slate small capitals, and set a little apart from the line
   # above, for a heading that opens a run of lines.
   HEADING = enum.auto()
+  # Larger than the text, for a suit symbol, which its font draws small beside
+  # the digit it follows. Hearts and diamonds are red, as on a card; spades and
+  # clubs keep the color of the text, black on a page left white.
+  RED_SUIT = enum.auto()
+  BLACK_SUIT = enum.auto()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -169,8 +174,29 @@ class ColumnLabel:
 # One piece of a table cell.
 CellPiece = str | Link | Emphasized
 
-# What one cell of a table holds: one piece, or a run of them read as one value.
-Cell = CellPiece | tuple[CellPiece, ...]
+# One value in a table: one piece, or a run of pieces read as one value.
+CellValue = CellPiece | tuple[CellPiece, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class AlignedParts:
+  """A cell's value in parts, each lined up with the same part of other rows.
+
+  For example, `AlignedParts(('5♠X', 'E', '+5'))` above `AlignedParts(('3N',
+  'S', '+4'))` sets the declarers one under the other, and the results likewise,
+  with a small gap between neighboring parts. The parts stay one value in one
+  cell, so they copy from either layout as `5♠XE+5` and `3NS+4`.
+
+  Every such cell in a column has the same number of parts, and its table is a
+  monospaced one, whose equal letters make a part's width easy to foresee.
+  """
+
+  parts: tuple[CellValue, ...]
+
+
+# What one cell of a table holds: a value, or one whose parts line up from row
+# to row.
+Cell = CellValue | AlignedParts
 
 # A row of cells, one per column, one value spanning them all, or a label over
 # one column.
@@ -197,6 +223,24 @@ class Table:
   # of them instead, a longer value wraps within the column, and dots lead the
   # eye across from a shorter one to the next.
   second_column_width: float | None = None
+  # Whether the table is set in a monospaced font, so that its letters and
+  # digits line up from row to row. It has no effect on a table allowing notes.
+  is_monospaced: bool = False
+
+  def __post_init__(self) -> None:
+    """Rejects cells in aligned parts where the parts would not line up."""
+    has_aligned_parts = any(
+      isinstance(cell, AlignedParts)
+      for row in self.rows
+      if isinstance(row, tuple)
+      for cell in row
+    )
+    lines_up_parts = self.is_monospaced and not self.allows_notes_between_rows
+    if has_aligned_parts and not lines_up_parts:
+      raise ValueError(
+        'AlignedParts need a monospaced table that allows no notes between its '
+        f'rows; got {self!r}'
+      )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -284,6 +328,8 @@ def _line_text(line: Line) -> str:
 
 def _cell_pieces(cell: Cell) -> tuple[CellPiece, ...]:
   """A cell's pieces, whether it holds one or a run of them."""
+  if isinstance(cell, AlignedParts):
+    return tuple(piece for part in cell.parts for piece in _cell_pieces(part))
   return cell if isinstance(cell, tuple) else (cell,)
 
 
@@ -357,6 +403,13 @@ def as_web_page(title: str, documents: Sequence[Sequence[Block]]) -> str:
 #   Android, rather than on their default, which is often a serif.
 _FONT = 'font-family: Calibri, Carlito, Arial, Helvetica, sans-serif'
 
+# The typeface of a monospaced table: Consolas on Windows, drawn as a companion
+# to Calibri, and Menlo on a Mac. Both are drawn larger than Calibri at the same
+# size, so the table is set a little smaller to match the text around it.
+_MONOSPACED_FONT = (
+  "font-family: Consolas, Menlo, 'Courier New', monospace; font-size: 0.9em"
+)
+
 # Set on every paragraph.
 _PARAGRAPH_STYLE = f'margin: 0 0 1em; {_FONT}'
 
@@ -364,17 +417,15 @@ _PARAGRAPH_STYLE = f'margin: 0 0 1em; {_FONT}'
 # that a heading sits with what it heads.
 _HEADING_PARAGRAPH_STYLE = f'margin: 0.6em 0 0.3em; {_FONT}'
 
-# Set on every cell. The padding keeps a gap of a word or so between columns,
-# wide enough that two columns of numbers never read as one. `nowrap` stops an
-# auction wrapping inside its cell.
+# Set on every cell, along with its table's font. The padding keeps a gap of a
+# word or so between columns, wide enough that two columns of numbers never read
+# as one. `nowrap` stops an auction wrapping inside its cell.
 #
 # `nowrap` also folds any line break written into a cell's markup into a single
 # space, where `pre` would show it. Some mail programs re-wrap the markup of a
 # message they quote in a reply, Windows Live Mail among them, and so break
 # lines inside cells. `_cell_html` keeps a row's indent under `nowrap`.
-_CELL_STYLE = (
-  f'padding: 0 1.5em 0 0; white-space: nowrap; vertical-align: top; {_FONT}'
-)
+_CELL_STYLE = 'padding: 0 1.5em 0 0; white-space: nowrap; vertical-align: top'
 
 # What separates two values on a table row set as a line of text: a muted middle
 # dot with about two spaces' width either side. All but the last space are
@@ -391,6 +442,22 @@ _VALUE_SEPARATOR: tuple[Piece, ...] = (
 # after it on a line: about four spaces' width, kept whole the way the separator
 # is.
 _NAME_GAP = '\N{NO-BREAK SPACE}' * 3 + ' '
+
+# How large a suit symbol is drawn beside the text around it, and the room left
+# on each side of it, in em of the symbol's own size.
+_SUIT_SCALE = 1.4
+_SUIT_MARGIN = 0.06
+
+# Set on a suit symbol of either color. It sits slightly low, so that the larger
+# symbol centers on the digit before it, and its line height is zero, so that
+# rows with a suit and rows without are equally tall.
+_SUIT_STYLE = (
+  f'font-size: {_SUIT_SCALE}em; line-height: 0; vertical-align: -0.05em; '
+  f'margin: 0 {_SUIT_MARGIN}em'
+)
+
+# The red of bad news, and of hearts and diamonds.
+_RED = '#d73c36'
 
 # How each emphasis is drawn.
 #
@@ -410,7 +477,7 @@ _EMPHASIS_STYLES: Mapping[Emphasis, str] = {
   Emphasis.MUTED: 'color: #767676',
   Emphasis.STRONG: 'font-weight: bold; white-space: nowrap',
   Emphasis.GOOD: 'color: #2d74d8',
-  Emphasis.BAD: 'color: #d73c36',
+  Emphasis.BAD: f'color: {_RED}',
   Emphasis.ASIDE: 'font-style: italic',
   # Small capitals throughout, initials included: `all-small-caps` sets the
   # capitals small too. A mail program without it shows ordinary capitals. The
@@ -419,7 +486,17 @@ _EMPHASIS_STYLES: Mapping[Emphasis, str] = {
     'font-weight: bold; white-space: nowrap; font-size: 1.4em; '
     'color: #5e789c; font-variant: all-small-caps; letter-spacing: 0.04em'
   ),
+  Emphasis.RED_SUIT: f'color: {_RED}; {_SUIT_STYLE}',
+  Emphasis.BLACK_SUIT: _SUIT_STYLE,
 }
+
+# How wide each character of a monospaced table is drawn, in em: Menlo's width,
+# the widest of the table's fonts.
+_MONOSPACED_CHARACTER_WIDTH = 0.602
+
+# Set on each part of an `AlignedParts`, to keep it clear of the next. The gap
+# is padding rather than a space, so that the parts still copy as one word.
+_PART_GAP = 'padding-right: 0.6em'
 
 # Set on every line set as a block of its own. The extra spacing between lines
 # helps the eye follow a long run of them across, and a note opened under a line
@@ -524,7 +601,8 @@ def _block_html(block: Block) -> str:
   if block.allows_notes_between_rows:
     return _noted_table_html(block)
 
-  rows = '\n'.join(_row_html(row, block.alignments) for row in block.rows)
+  part_widths = _part_widths(block)
+  rows = '\n'.join(_row_html(row, block, part_widths) for row in block.rows)
   return (
     '<table style="border-collapse: collapse; margin: 0 0 1em">\n'
     f'{rows}\n'
@@ -743,13 +821,61 @@ def _in_em(width: float) -> str:
   return f'{math.ceil(width * 100) / 100:g}em'
 
 
-def _row_html(row: TableRow, alignments: Sequence[Alignment]) -> str:
-  """One table row as markup."""
+def _monospaced_width(value: CellValue) -> float:
+  """How wide a value is drawn in a monospaced table, in em.
+
+  Every character is as wide as the next, but for a suit symbol, which is drawn
+  larger and has a margin on each side.
+  """
+  suits = (Emphasis.RED_SUIT, Emphasis.BLACK_SUIT)
+  return sum(
+    _SUIT_SCALE * (_MONOSPACED_CHARACTER_WIDTH + 2 * _SUIT_MARGIN)
+    if isinstance(piece, Emphasized) and piece.emphasis in suits
+    else _MONOSPACED_CHARACTER_WIDTH * len(_text_of(piece))
+    for piece in _cell_pieces(value)
+  )
+
+
+def _part_widths(table: Table) -> Sequence[Sequence[float]]:
+  """For each column, the width in em of each part of its `AlignedParts`.
+
+  Each part is as wide as its widest value in the column, and a column holding
+  no `AlignedParts` has no widths.
+  """
+  widths: list[Sequence[float]] = []
+  for column in range(len(table.alignments)):
+    cells = [row[column] for row in table.rows if isinstance(row, tuple)]
+    split_values = [
+      cell.parts for cell in cells if isinstance(cell, AlignedParts)
+    ]
+    # One tuple for each part, holding its value from every row. A column of
+    # ordinary cells yields no tuples, and so gets no widths.
+    values_by_part = zip(*split_values, strict=True)
+    widths.append(
+      [
+        max(_monospaced_width(value) for value in values)
+        for values in values_by_part
+      ]
+    )
+  return widths
+
+
+def _row_html(
+  row: TableRow,
+  table: Table,
+  part_widths: Sequence[Sequence[float]],
+) -> str:
+  """One row of `table` as markup.
+
+  `part_widths` gives, for each column, the width of each part of its
+  `AlignedParts`, or nothing for a column holding none.
+  """
+  font = _MONOSPACED_FONT if table.is_monospaced else _FONT
   if isinstance(row, FullWidthRow):
     # An empty row still holds a line's height, so that it reads as a gap.
     text = _html_of(row.content) or '&nbsp;'
     return (
-      f'<tr><td colspan="{len(alignments)}" style="{_CELL_STYLE}">'
+      f'<tr><td colspan="{len(table.alignments)}" style="{_CELL_STYLE}; {font}">'
       f'{text}</td></tr>'
     )
 
@@ -760,21 +886,34 @@ def _row_html(row: TableRow, alignments: Sequence[Alignment]) -> str:
     else ''
   )
   cells = ''.join(
-    f'<td style="{_CELL_STYLE}{gap}; text-align: {alignment}">'
-    f'{_cell_html(cell)}</td>'
-    for cell, alignment in zip(
-      _cells_of(row, len(alignments)), alignments, strict=True
+    f'<td style="{_CELL_STYLE}; {font}{gap}; text-align: {alignment}">'
+    f'{_cell_html(cell, widths)}</td>'
+    for cell, alignment, widths in zip(
+      _cells_of(row, len(table.alignments)),
+      table.alignments,
+      part_widths,
+      strict=True,
     )
   )
   return f'<tr>{cells}</tr>'
 
 
-def _cell_html(cell: Cell) -> str:
+def _cell_html(cell: Cell, part_widths: Sequence[float]) -> str:
   """A table cell as markup, its leading spaces made non-breaking.
 
   A cell's `nowrap` style drops ordinary spaces at its start, and with them the
-  indent they give a row.
+  indent they give a row. `part_widths` gives the width to set each part of an
+  `AlignedParts` to, and goes unused for any other cell.
   """
+  if isinstance(cell, AlignedParts):
+    # Aligned by their baselines, since a suit symbol can come from another font
+    # with a taller line, and aligning by the tops would then set the contract's
+    # parts at different heights.
+    return ''.join(
+      f'<span style="{_ON_BASELINE_STYLE}; min-width: {_in_em(width)}; '
+      f'{_PART_GAP}">{_line_html(_cell_pieces(part))}</span>'
+      for part, width in zip(cell.parts, part_widths, strict=True)
+    )
   if not isinstance(cell, str):
     return ''.join(_html_of(piece) for piece in _cell_pieces(cell))
   text = cell.lstrip(' ')

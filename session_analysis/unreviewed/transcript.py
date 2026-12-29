@@ -95,10 +95,10 @@ PL declaring                                            TOP=5 mps
 
 Within a section the boards keep their order, and a board no group takes —
 passed out, say — follows under `Other hands`. Last, under `What we could have
-done`, a table lists each board's contract and score twice, under `Actual` and
-`Can Do`, beside an empty `Action`, so that the reader can fill in what a better
-action would have scored. The line above that table leaves blanks, in square
-brackets, for where the better score would have placed.
+done`, a table lists each board's contract, who declared it, and its score
+twice, under `Actual` and `Can Do`, beside an empty `Action`, so that the reader
+can fill in what a better action would have scored. The line above that table
+leaves blanks, in square brackets, for where the better score would have placed.
 
 Two kinds of link lead out to what the transcript cannot hold itself. A line
 under the header links each recap published for the session — the ACBL's and the
@@ -141,6 +141,7 @@ from session_analysis.unreviewed import (
   solver_links,
 )
 from session_analysis.unreviewed.transcript_layout import (
+  AlignedParts,
   Alignment,
   Block,
   Cell,
@@ -196,12 +197,28 @@ _STRAIN_SYMBOLS: Mapping[Strain, str] = {
   Strain.NOTRUMP: 'N',
 }
 
+# How each suit's symbol is drawn. Notrump, a letter, is drawn as the text is.
+_SUIT_EMPHASES: Mapping[Strain, Emphasis] = {
+  Strain.CLUBS: Emphasis.BLACK_SUIT,
+  Strain.DIAMONDS: Emphasis.RED_SUIT,
+  Strain.HEARTS: Emphasis.RED_SUIT,
+  Strain.SPADES: Emphasis.BLACK_SUIT,
+}
+
 # The mark a contract's doubling trails, as the sheet writes it — the same
 # spelling models.md's own worked example uses (`6H*W-1`).
 _PENALTY_MARKS: Mapping[Penalty, str] = {
   Penalty.NONE: '',
   Penalty.DOUBLED: '*',
   Penalty.REDOUBLED: '**',
+}
+
+# How `What we could have done` marks a contract's doubling, where each suit is
+# drawn as its symbol.
+_PENALTY_LETTERS: Mapping[Penalty, str] = {
+  Penalty.NONE: '',
+  Penalty.DOUBLED: 'X',
+  Penalty.REDOUBLED: 'XX',
 }
 
 # How the header names each kind of capture a reader would open as a recap. The
@@ -261,7 +278,7 @@ def transcript_of(
       session.seating,
       shows_call_annotations=shows_call_annotations,
     ),
-    *_could_have_blocks(played, summary),
+    *_could_have_blocks(played, summary, session.seating),
   )
 
 
@@ -729,7 +746,9 @@ def _gain_cell(label: str, tricks_gained: int | None) -> Cell:
 
 
 def _could_have_blocks(
-  boards: Sequence[Board], summary: session_summary.SessionSummary
+  boards: Sequence[Board],
+  summary: session_summary.SessionSummary,
+  seating: Seating | None,
 ) -> Iterator[Block]:
   """The table for working out what the session could have scored.
 
@@ -756,13 +775,14 @@ def _could_have_blocks(
   # In a proportional font these headings overrun a tab stop, so in plain text
   # the header row drifts right of the columns beneath it. That is accepted: the
   # body rows still line up, and the web page's table is exact.
-  rows: list[TableRow] = [('Board', '', 'Actual', 'Can Do', 'Action')]
+  rows: list[TableRow] = [('Board', '', 'By', 'Actual', 'Can Do', 'Action')]
   for board in boards:
     score = _spell_score(board.matchpoints)
     rows.append(
       (
         _spell_number(board.number),
-        _spell_outcome(board.outcome, _STRAIN_SYMBOLS),
+        _contract_cell(board.outcome),
+        _spell_declarer(board, seating),
         score,
         score,
         '',
@@ -771,17 +791,62 @@ def _could_have_blocks(
   average = _spell_percentage(summary.whole_session.percentage)
   # Labelled in the contract's column, which is as wide as the label, so that in
   # plain text the averages reach the same tab stop as the scores above.
-  rows.append(('', 'AVERAGE', average, average, ''))
+  rows.append(('', 'AVERAGE', '', average, average, ''))
   yield Table(
     alignments=(
       Alignment.RIGHT,
-      Alignment.CENTER,
+      Alignment.LEFT,
+      Alignment.LEFT,
       Alignment.RIGHT,
       Alignment.RIGHT,
       Alignment.RIGHT,
     ),
     rows=tuple(rows),
+    is_monospaced=True,
   )
+
+
+def _contract_cell(outcome: Outcome | None) -> Cell:
+  """A contract and its result as one value, its parts lined up down the column.
+
+  Suits are drawn as symbols and a doubling as `X` or `XX`, so four spades
+  doubled, made by East, is `4♠XE+4`. A board with no contract to split is
+  written as its line writes it: `PASSED OUT`, say.
+
+  The doubling shares a part with the bid, so that it sits right against the bid
+  in every row.
+  """
+  resolution = outcome.resolution if outcome else None
+  if not isinstance(resolution, PlayedContract):
+    return _spell_outcome(outcome)
+  contract = resolution.contract
+  symbol = _STRAIN_SYMBOLS[contract.strain]
+  emphasis = _SUIT_EMPHASES.get(contract.strain)
+  return AlignedParts(
+    (
+      (
+        str(contract.level),
+        Emphasized(symbol, emphasis) if emphasis else symbol,
+        _PENALTY_LETTERS[contract.penalty],
+      ),
+      contract.declarer.value,
+      _spell_result(contract.level, resolution.result.tricks_taken),
+    )
+  )
+
+
+def _spell_declarer(board: Board, seating: Seating | None) -> str:
+  """Who declared: one of us by our short name, or `(opp)` for an opponent.
+
+  For example, `FL` for a board First Last declared, or the seat, `E`, where no
+  seating says who sat there. An opponent goes unnamed because no source says
+  which of their pair sat where. Empty for a board `session_summary.group_of`
+  cannot place, such as one passed out.
+  """
+  group = session_summary.group_of(board, seating)
+  if not group:
+    return ''
+  return group.player if group.declared_by_us else '(opp)'
 
 
 def _spell_number(number: BoardNumber, *, prefix: str = '') -> str:
@@ -825,7 +890,7 @@ def _spell_bidding(board: Board, *, shows_call_annotations: bool) -> Cell:
     _spell_auction(
       board.auction, shows_call_annotations=shows_call_annotations
     ),
-    _spell_outcome(board.outcome, _STRAIN_LETTERS),
+    _spell_outcome(board.outcome),
   )
 
 
@@ -972,9 +1037,7 @@ def _spell_call(call: Call) -> str | None:
   return f'{call.level}{_STRAIN_LETTERS[call.strain]}'
 
 
-def _spell_outcome(
-  outcome: Outcome | None, strains: Mapping[Strain, str]
-) -> str:
+def _spell_outcome(outcome: Outcome | None) -> str:
   """The contract cell: the contract and its result, run together as written."""
   if not outcome:
     return ''
@@ -987,9 +1050,8 @@ def _spell_outcome(
     return 'PASSED OUT'
 
   contract = resolution.contract
-  return (
-    f'{contract.level}{strains[contract.strain]}{_contract_suffix(resolution)}'
-  )
+  strain = _STRAIN_LETTERS[contract.strain]
+  return f'{contract.level}{strain}{_contract_suffix(resolution)}'
 
 
 def _contract_suffix(played: PlayedContract) -> str:

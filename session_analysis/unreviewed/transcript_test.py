@@ -13,6 +13,7 @@ is for is finding records on disk, so a stream would test something else.
 """
 
 import datetime
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -1112,7 +1113,7 @@ def test_the_page_keeps_a_score_s_words_together(tmp_path: Path) -> None:
 
   page = _page_of(_write_record(tmp_path, _make_session(board)))
 
-  # Non-breaking, where plain text writes ordinary spaces.
+  # Joined by non-breaking spaces.
   assert '3.5\N{NO-BREAK SPACE}mps\N{NO-BREAK SPACE}' in page
 
 
@@ -1865,10 +1866,21 @@ def test_the_could_have_table_starts_each_board_at_its_actual_score() -> None:
 
   lines = _lines_of(session)
 
-  assert 'Board\t\tActual\tCan Do\tAction\n1\t4♠E+4\t6.00\t6.00' in lines
+  assert (
+    'Board\t\tBy\tActual\tCan Do\tAction\n1\t4♠E+4\tE\t6.00\t6.00'
+  ) in lines
 
 
-def test_the_could_have_table_keeps_a_doubled_contract_s_mark() -> None:
+@pytest.mark.parametrize(
+  ('penalty', 'contract'),
+  [
+    (Penalty.DOUBLED, '4♣XE\N{MINUS SIGN}4'),
+    (Penalty.REDOUBLED, '4♣XXE\N{MINUS SIGN}4'),
+  ],
+)
+def test_the_could_have_table_spells_a_doubling_in_letters(
+  penalty: Penalty, contract: str
+) -> None:
   board = _make_board(
     1,
     outcome=_make_outcome(
@@ -1876,7 +1888,7 @@ def test_the_could_have_table_keeps_a_doubled_contract_s_mark() -> None:
       strain=Strain.CLUBS,
       declarer=Direction.EAST,
       tricks_taken=6,
-      penalty=Penalty.DOUBLED,
+      penalty=penalty,
     ),
     matchpoints=0,
     top=8,
@@ -1885,7 +1897,103 @@ def test_the_could_have_table_keeps_a_doubled_contract_s_mark() -> None:
 
   lines = _lines_of(_make_session(board))
 
-  assert '1\t4♣*E\N{MINUS SIGN}4\t0.00\t0.00' in lines
+  assert f'1\t{contract}\tE\t0.00\t0.00' in lines
+
+
+def test_the_could_have_table_names_a_declarer_of_ours_by_initials() -> None:
+  seating = Seating(
+    player='First Last',
+    partner='Partner Last',
+    player_seats={
+      Side.EAST_WEST: PlayerSeat(
+        seat=Direction.EAST, source=SeatingSource.MANUAL
+      )
+    },
+  )
+  session = _make_session(
+    _make_scored_board(1, declarer=Direction.EAST, matchpoints=6, top=8),
+    _make_scored_board(2, declarer=Direction.WEST, matchpoints=2, top=8),
+    seating=seating,
+  )
+
+  lines = _lines_of(session)
+
+  assert ('1\t4♠E+4\tFL\t6.00\t6.00\n2\t4♠W+4\tPL\t2.00\t2.00') in lines
+
+
+def test_the_could_have_table_marks_a_board_an_opponent_declared() -> None:
+  session = _make_session(
+    _make_scored_board(1, declarer=Direction.SOUTH, matchpoints=6, top=8)
+  )
+
+  assert '1\t4♠S+4\t(opp)\t6.00\t6.00' in _lines_of(session)
+
+
+def test_the_could_have_table_names_no_declarer_for_a_passed_out_board() -> (
+  None
+):
+  passed_out = _make_board(
+    1,
+    outcome=Outcome(raw='---', resolution=Passout()),
+    matchpoints=4,
+    top=8,
+    our_side=Side.EAST_WEST,
+  )
+
+  lines = _lines_of(_make_session(passed_out))
+
+  assert '1\tPASSED OUT\t\t4.00\t4.00' in lines
+
+
+@pytest.mark.parametrize(
+  ('strain', 'symbol', 'is_red'),
+  [
+    (Strain.CLUBS, '♣', False),
+    (Strain.DIAMONDS, '♦', True),
+    (Strain.HEARTS, '♥', True),
+    (Strain.SPADES, '♠', False),
+  ],
+)
+def test_the_page_colors_the_red_suits_of_the_could_have_contracts(
+  tmp_path: Path, strain: Strain, symbol: str, is_red: bool
+) -> None:
+  board = _make_board(
+    1,
+    outcome=_make_outcome(
+      level=4, strain=strain, declarer=Direction.EAST, tricks_taken=10
+    ),
+    matchpoints=6,
+    top=8,
+    our_side=Side.EAST_WEST,
+  )
+
+  page = _page_of(_write_record(tmp_path, _make_session(board)))
+
+  suit = re.search(f'<span style="([^"]*)">{symbol}</span>', page)
+  assert suit
+  # A black suit states no color, and so takes the color of the text.
+  assert ('color: #d73c36' in suit.group(1)) == is_red
+
+
+def test_the_page_sets_a_doubling_right_after_the_bid(tmp_path: Path) -> None:
+  doubled = _make_board(
+    1,
+    outcome=_make_outcome(
+      level=5,
+      strain=Strain.SPADES,
+      declarer=Direction.EAST,
+      tricks_taken=9,
+      penalty=Penalty.DOUBLED,
+    ),
+    matchpoints=0,
+    top=8,
+    our_side=Side.EAST_WEST,
+  )
+
+  page = _page_of(_write_record(tmp_path, _make_session(doubled)))
+
+  # The `X` shares the bid's part, so no gap comes between them.
+  assert '♠</span>X</span>' in page
 
 
 def test_the_could_have_table_closes_on_the_session_average() -> None:
@@ -1897,7 +2005,7 @@ def test_the_could_have_table_closes_on_the_session_average() -> None:
   lines = _lines_of(session)
 
   # Both columns start equal, so the two averages do too.
-  assert lines.endswith('\tAVERAGE\t50.00%\t50.00%')
+  assert lines.endswith('\tAVERAGE\t\t50.00%\t50.00%')
 
 
 def test_the_could_have_table_leaves_its_standing_for_the_reader() -> None:

@@ -5,6 +5,7 @@
 import pytest
 
 from session_analysis.unreviewed.transcript_layout import (
+  AlignedParts,
   Alignment,
   Block,
   ColumnLabel,
@@ -77,6 +78,17 @@ def test_blocks_are_separated_by_a_blank_line() -> None:
   assert list(as_plain_text(blocks)) == ['first', 'second', '', 'third']
 
 
+def test_a_cell_s_aligned_parts_are_one_value_in_plain_text() -> None:
+  bid = ('5', Emphasized('♠', Emphasis.BLACK_SUIT), 'X')
+  table = Table(
+    alignments=(Alignment.RIGHT, Alignment.LEFT),
+    rows=(('1', AlignedParts((bid, 'E', '+5'))),),
+    is_monospaced=True,
+  )
+
+  assert list(as_plain_text([table])) == ['1\t5♠XE+5']
+
+
 # --- the web page ---
 
 
@@ -90,6 +102,66 @@ def test_the_page_aligns_each_cell_as_its_column_says() -> None:
 
   assert 'text-align: left">1</td>' in page
   assert 'text-align: right">7.50</td>' in page
+
+
+def test_a_monospaced_table_is_set_in_a_monospaced_font() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,), rows=(('4.50',),), is_monospaced=True
+  )
+
+  page = as_web_page('Title', [[table]])
+
+  assert 'Consolas' in page
+  assert 'Calibri' not in page
+
+
+def test_the_page_holds_each_aligned_part_to_its_widest_in_the_column() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,),
+    rows=((AlignedParts(('3N', '+4')),), (AlignedParts(('2N', '+10')),)),
+    is_monospaced=True,
+  )
+
+  page = as_web_page('Title', [[table]])
+
+  # Three characters at 0.602 em each, for `+10`, rounded up.
+  assert 'min-width: 1.81em; padding-right: 0.6em">+4</span>' in page
+  assert 'min-width: 1.81em; padding-right: 0.6em">+10</span>' in page
+
+
+def test_the_page_parts_a_cell_s_aligned_parts_by_padding_alone() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,),
+    rows=((AlignedParts(('3N', 'E', '+4')),),),
+    is_monospaced=True,
+  )
+
+  page = as_web_page('Title', [[table]])
+
+  assert 'padding-right: 0.6em">3N</span><span' in page
+  assert 'padding-right: 0.6em">E</span><span' in page
+
+
+def test_an_enlarged_suit_symbol_counts_at_the_size_it_is_drawn() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,),
+    rows=(
+      (AlignedParts((Emphasized('♠', Emphasis.BLACK_SUIT), '+4')),),
+      (AlignedParts(('N', '+4')),),
+    ),
+    is_monospaced=True,
+  )
+
+  page = as_web_page('Title', [[table]])
+
+  # The `N` is held to the spade's width: 0.602 em and two margins of 0.06,
+  # enlarged by 1.4.
+  assert 'min-width: 1.02em; padding-right: 0.6em">N</span>' in page
+
+
+def test_aligned_parts_need_a_monospaced_table() -> None:
+  with pytest.raises(ValueError, match='monospaced'):
+    Table(alignments=(Alignment.LEFT,), rows=((AlignedParts(('3N', '+4')),),))
 
 
 def test_a_full_width_row_spans_every_column() -> None:
