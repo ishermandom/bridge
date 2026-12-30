@@ -205,8 +205,8 @@ _STRAIN_SYMBOLS: Mapping[Strain, str] = {
 # How each suit's symbol is drawn. Notrump, a letter, is drawn as the text is.
 _SUIT_EMPHASES: Mapping[Strain, Emphasis] = {
   Strain.CLUBS: Emphasis.BLACK_SUIT,
-  Strain.DIAMONDS: Emphasis.RED_SUIT,
-  Strain.HEARTS: Emphasis.RED_SUIT,
+  Strain.DIAMONDS: Emphasis.DIAMOND,
+  Strain.HEARTS: Emphasis.HEART,
   Strain.SPADES: Emphasis.BLACK_SUIT,
 }
 
@@ -806,7 +806,10 @@ def _could_have_blocks(
   )
   yield Paragraph((standing,))
 
-  rows: list[TableRow] = [('Board', '', 'By', 'Actual', 'Can Do', 'Action')]
+  column_names = ('Board', '', 'By', 'Actual', 'Can Do', 'Action')
+  rows: list[TableRow] = [
+    tuple(Emphasized(name, Emphasis.ASIDE) for name in column_names)
+  ]
   for board in boards:
     score = _spell_score(board.matchpoints)
     rows.append(
@@ -819,8 +822,12 @@ def _could_have_blocks(
         '',
       )
     )
-  average = _spell_percentage(summary.whole_session.percentage)
-  rows.append(('', 'AVERAGE', '', average, average, ''))
+  average = Emphasized(
+    _spell_percentage(summary.whole_session.percentage), Emphasis.STRONG
+  )
+  rows.append(
+    ('', Emphasized('AVERAGE', Emphasis.STRONG), '', average, average, '')
+  )
   yield Table(
     alignments=(
       Alignment.RIGHT,
@@ -828,10 +835,11 @@ def _could_have_blocks(
       Alignment.LEFT,
       Alignment.RIGHT,
       Alignment.RIGHT,
-      Alignment.RIGHT,
+      Alignment.LEFT,
     ),
     rows=tuple(rows),
     is_monospaced=True,
+    is_ruled=True,
   )
 
 

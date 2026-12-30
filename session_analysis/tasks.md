@@ -947,17 +947,26 @@ themselves, and what their silences mean, are argued in
     is ignored, so every board-line column but the auction's shrinks to its text
     and the columns drift from line to line. A box held to a width grows to fit
     text it cannot wrap, so the first heading pushes the top right of the
-    scores. The contracts under `What we could have done` also need `min-width`
-    to line up part by part, and without it keep only the gaps between their
-    parts. Without flex layout the dotted leaders go, and `all-small-caps` falls
-    back to ordinary capitals. Calibri lacks the suit symbols; which font
-    Internet Explorer draws them in is unverified. A simulated preview of the
+    scores. Without flex layout the dotted leaders go, and `all-small-caps`
+    falls back to ordinary capitals. The suits ask for Segoe UI Symbol; whether
+    Live Mail draws them in it is unverified. A simulated preview of the
     2026-12-07 transcript, with `simulate_live_mail.py`, the script that made
     it, is in `/Users/Shared/transfer/transcript-preview/`. One of the
     2026-12-21 transcript, with a stand-in for Consolas in the could-have table,
     is `live-mail-preview.png` in
     `/Users/Shared/transfer/transcript-partnerships/`, beside the version of the
     script that made it.
+  - Note: the suits under `What we could have done` carry a smaller size meant
+    for Gmail alone, hidden from Live Mail by `max()`. A screenshot from the
+    partner showing suits well under the digits' height, nearer half of it,
+    would mean that Live Mail applies the smaller size after all.
+  - Note: the partner likely copies that table into a spreadsheet and back
+    before replying (user, 2026-12-29). One reply kept the suits at the size the
+    page had given them, then 1.4 times the text, but lost the font and the
+    spacing inside the contracts, so suit and notrump contracts no longer lined
+    up. Splitting the contract into two columns would keep them lined up, but
+    would add a column to the partner's spreadsheet, which the user does not
+    want to change.
   - Open question: which fixes to take, given the IE5 quirks findings. A
     screenshot from the partner remains the real check, since nothing on the Mac
     runs Internet Explorer.

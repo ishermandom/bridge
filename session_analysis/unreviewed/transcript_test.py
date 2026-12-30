@@ -2006,7 +2006,7 @@ def test_the_page_colors_the_red_suits_of_the_could_have_contracts(
 
   page = _page_of(_write_record(tmp_path, _make_session(board)))
 
-  suit = re.search(f'<span style="([^"]*)">{symbol}</span>', page)
+  suit = re.search(f'style="([^"]*)">{symbol}</span>', page)
   assert suit
   # A black suit states no color, and so takes the color of the text.
   assert ('color: #d73c36' in suit.group(1)) == is_red

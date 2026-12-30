@@ -63,16 +63,19 @@ class Emphasis(enum.Enum):
   GOOD = enum.auto()
   # Red, for news that is bad for the reader.
   BAD = enum.auto()
-  # Italic, for a remark about the line above rather than a line of its own.
+  # Italic, for a remark about the line above rather than a line of its own, or
+  # for the name over a column.
   ASIDE = enum.auto()
   # Bold, larger, in slate small capitals, and set a little apart from the line
   # above, for a heading that opens a run of lines.
   HEADING = enum.auto()
-  # Larger than the text, for a suit symbol, which its font draws small beside
-  # the digit it follows. Hearts and diamonds are red, as on a card; spades and
-  # clubs keep the color of the text, black on a page left white.
-  RED_SUIT = enum.auto()
+  # For a suit symbol. Hearts and diamonds are red, as on a card; spades and
+  # clubs keep the color of the text, black on a page left white. A diamond is
+  # set a little larger than the rest, since its narrow shape looks small beside
+  # them at the same height.
   BLACK_SUIT = enum.auto()
+  HEART = enum.auto()
+  DIAMOND = enum.auto()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -198,6 +201,10 @@ class Table:
   # Whether the table is set in a monospaced font, so that its letters and
   # digits line up from row to row. It has no effect on a table allowing notes.
   is_monospaced: bool = False
+  # Whether a thin line runs under the first row and another over the last,
+  # setting apart column names and averages, say. A ruled table's rows are also
+  # spaced a little. It has no effect on a table allowing notes.
+  is_ruled: bool = False
 
   def __post_init__(self) -> None:
     """Rejects cells in aligned parts where the parts would not line up."""
@@ -269,9 +276,9 @@ def _text_of(piece: CellPiece) -> str:
 def as_web_page(title: str, documents: Sequence[Sequence[Block]]) -> str:
   """A web page laying out each document in turn, a rule between them.
 
-  Every style the page relies on sits on its own paragraphs and cells rather
-  than in a style sheet, so that it stays attached to whatever part of the page
-  is copied into an email.
+  Every style an email needs sits on the page's paragraphs and cells, so that it
+  stays attached to whatever part of the page is copied into the email. The
+  page's style sheet holds only styles for reading the page in a browser.
   """
   sections = '\n<hr>\n'.join(
     '\n'.join(_block_html(block) for block in document)
@@ -283,7 +290,7 @@ def as_web_page(title: str, documents: Sequence[Sequence[Block]]) -> str:
     '<head>\n'
     '<meta charset="utf-8">\n'
     f'<title>{html.escape(title)}</title>\n'
-    '<style>body { margin: 2em; }</style>\n'
+    f'<style>body {{ margin: 2em; }} {_PAGE_SUIT_RULES}</style>\n'
     '</head>\n'
     '<body>\n'
     f'{sections}\n'
@@ -307,11 +314,9 @@ def as_web_page(title: str, documents: Sequence[Sequence[Block]]) -> str:
 _FONT = 'font-family: Calibri, Carlito, Arial, Helvetica, sans-serif'
 
 # The typeface of a monospaced table: Consolas on Windows, drawn as a companion
-# to Calibri, and Menlo on a Mac. Both are drawn larger than Calibri at the same
-# size, so the table is set a little smaller to match the text around it.
-_MONOSPACED_FONT = (
-  "font-family: Consolas, Menlo, 'Courier New', monospace; font-size: 0.9em"
-)
+# to Calibri, and Menlo on a Mac. It states no size, so the table takes the
+# email's own.
+_MONOSPACED_FONT = "font-family: Consolas, Menlo, 'Courier New', monospace"
 
 # Set on every paragraph.
 _PARAGRAPH_STYLE = f'margin: 0 0 1em; {_FONT}'
@@ -328,7 +333,18 @@ _HEADING_PARAGRAPH_STYLE = f'margin: 0.6em 0 0.3em; {_FONT}'
 # space, where `pre` would show it. Some mail programs re-wrap the markup of a
 # message they quote in a reply, Windows Live Mail among them, and so break
 # lines inside cells. `_cell_html` keeps a row's indent under `nowrap`.
-_CELL_STYLE = 'padding: 0 1.5em 0 0; white-space: nowrap; vertical-align: top'
+#
+# Cells align by their baselines, so that a row reads straight across even where
+# a mail program draws one of its symbols taller than the text.
+_CELL_STYLE = 'white-space: nowrap; vertical-align: baseline'
+
+# The room around a cell's value. A ruled table's rows are spaced apart as well.
+_CELL_PADDING = 'padding: 0 1.5em 0 0'
+_RULED_CELL_PADDING = 'padding: 0.2em 1.5em 0.2em 0'
+
+# The line under a ruled table's first row and over its last: a gray that shows
+# on white and on black alike.
+_THIN_LINE = '1px solid #a8a8a8'
 
 # What separates two values on a table row set as a line of text: a muted middle
 # dot with about two spaces' width either side. All but the last space are
@@ -346,18 +362,46 @@ _VALUE_SEPARATOR: tuple[CellPiece, ...] = (
 # is.
 _NAME_GAP = '\N{NO-BREAK SPACE}' * 3 + ' '
 
-# How large a suit symbol is drawn beside the text around it, and the room left
-# on each side of it, in em of the symbol's own size.
-_SUIT_SCALE = 1.4
-_SUIT_MARGIN = 0.06
-
-# Set on a suit symbol of either color. It sits slightly low, so that the larger
-# symbol centers on the digit before it, and its line height is zero, so that
-# rows with a suit and rows without are equally tall.
+# Set on every suit symbol. Arial Unicode MS, which comes with a Mac, draws a
+# suit as tall as a digit. Segoe UI Symbol comes with Windows, and is there for
+# the same reason, though its suits are unmeasured. Arial draws them smaller.
+# The line height is zero, so that rows with a suit and rows without are equally
+# tall.
 _SUIT_STYLE = (
-  f'font-size: {_SUIT_SCALE}em; line-height: 0; vertical-align: -0.05em; '
-  f'margin: 0 {_SUIT_MARGIN}em'
+  "font-family: 'Arial Unicode MS', 'Segoe UI Symbol', Arial, sans-serif; "
+  'line-height: 0'
 )
+
+# Added to a suit symbol for Gmail alone. Gmail replaces the symbol with a
+# picture of an emoji, drawn 1.2 times as large as the font size. A smaller font
+# size brings the picture back to a little over a digit's height, and raising it
+# centers it on the digit before it.
+#
+# Each value sits inside `max()` to hide it from Windows Live Mail, which draws
+# the symbol as text and needs no change to it. Live Mail draws mail with
+# Internet Explorer's engine, which should skip a style using `max()`, a
+# function it doesn't know. The `1px` and `0px` are always the smaller value and
+# so change nothing; Gmail is known to accept `max()` in this two-value form.
+_GMAIL_SUIT_SIZING = (
+  'font-size: max(0.75em, 1px); vertical-align: max(0.23em, 0px)'
+)
+_GMAIL_DIAMOND_SIZING = (
+  'font-size: max(0.84em, 1px); vertical-align: max(0.18em, 0px)'
+)
+
+# The page's own sizes for a suit symbol, which it draws as text: a little
+# taller than a digit, and lowered to center on it. `!important` lets these
+# override the Gmail sizes above while the page is read in a browser. A copy
+# made in Chrome still carries the Gmail sizes; other browsers are unchecked.
+_PAGE_SUIT_RULES = (
+  '.suit { font-size: 1.2em !important; vertical-align: -0.05em !important; } '
+  '.diamond { font-size: 1.35em !important; '
+  'vertical-align: -0.08em !important; }'
+)
+
+# The width kept for a suit symbol in a column of aligned parts, in em of the
+# table's text: enough for the widest, Gmail's picture of a diamond.
+_SUIT_WIDTH = 1.05
 
 # The red of bad news, and of hearts and diamonds.
 _RED = '#d73c36'
@@ -389,8 +433,17 @@ _EMPHASIS_STYLES: Mapping[Emphasis, str] = {
     'font-weight: bold; white-space: nowrap; font-size: 1.4em; '
     'color: #5e789c; font-variant: all-small-caps; letter-spacing: 0.04em'
   ),
-  Emphasis.RED_SUIT: f'color: {_RED}; {_SUIT_STYLE}',
-  Emphasis.BLACK_SUIT: _SUIT_STYLE,
+  Emphasis.BLACK_SUIT: f'{_SUIT_STYLE}; {_GMAIL_SUIT_SIZING}',
+  Emphasis.HEART: f'color: {_RED}; {_SUIT_STYLE}; {_GMAIL_SUIT_SIZING}',
+  Emphasis.DIAMOND: f'color: {_RED}; {_SUIT_STYLE}; {_GMAIL_DIAMOND_SIZING}',
+}
+
+# Every emphasis that marks a suit symbol, and the CSS class `_PAGE_SUIT_RULES`
+# sizes the symbol by.
+_SUIT_CLASSES: Mapping[Emphasis, str] = {
+  Emphasis.BLACK_SUIT: 'suit',
+  Emphasis.HEART: 'suit',
+  Emphasis.DIAMOND: 'diamond',
 }
 
 # How wide each character of a monospaced table is drawn, in em: Menlo's width,
@@ -398,8 +451,10 @@ _EMPHASIS_STYLES: Mapping[Emphasis, str] = {
 _MONOSPACED_CHARACTER_WIDTH = 0.602
 
 # Set on each part of an `AlignedParts`, to keep it clear of the next. The gap
-# is padding rather than a space, so that the parts still copy as one word.
-_PART_GAP = 'padding-right: 0.6em'
+# is a margin rather than a space, so that the parts still copy as one word, and
+# rather than padding, which Internet Explorer's oldest mode would take out of
+# the part's width.
+_PART_GAP = 'margin-right: 0.5em'
 
 # Set on every line set as a block of its own. The extra spacing between lines
 # helps the eye follow a long run of them across, and a note opened under a line
@@ -505,12 +560,26 @@ def _block_html(block: Block) -> str:
     return _noted_table_html(block)
 
   part_widths = _part_widths(block)
-  rows = '\n'.join(_row_html(row, block, part_widths) for row in block.rows)
+  rows = '\n'.join(
+    _row_html(row, block, part_widths, thin_line=_thin_line_along(index, block))
+    for index, row in enumerate(block.rows)
+  )
   return (
     '<table style="border-collapse: collapse; margin: 0 0 1em">\n'
     f'{rows}\n'
     '</table>'
   )
+
+
+def _thin_line_along(row_index: int, table: Table) -> str:
+  """The style of the thin line along a row of `table`, or '' for no line."""
+  if not table.is_ruled:
+    return ''
+  if row_index == 0:
+    return f'border-bottom: {_THIN_LINE}'
+  if row_index == len(table.rows) - 1:
+    return f'border-top: {_THIN_LINE}'
+  return ''
 
 
 def _line_html(line: Line) -> str:
@@ -547,7 +616,9 @@ def _html_of(piece: Piece) -> str:
     return ', '.join(_html_of(link) for link in piece.links)
   if isinstance(piece, Emphasized):
     style = _EMPHASIS_STYLES[piece.emphasis]
-    return f'<span style="{style}">{html.escape(piece.text)}</span>'
+    suit_class = _SUIT_CLASSES.get(piece.emphasis)
+    opening = f'span class="{suit_class}"' if suit_class else 'span'
+    return f'<{opening} style="{style}">{html.escape(piece.text)}</span>'
   return html.escape(piece)
 
 
@@ -725,15 +796,13 @@ def _in_em(width: float) -> str:
 
 
 def _monospaced_width(value: CellValue) -> float:
-  """How wide a value is drawn in a monospaced table, in em.
+  """The width a value needs in a monospaced table, in em.
 
-  Every character is as wide as the next, but for a suit symbol, which is drawn
-  larger and has a margin on each side.
+  Every character is as wide as the next, but for a suit symbol, which is wider.
   """
-  suits = (Emphasis.RED_SUIT, Emphasis.BLACK_SUIT)
   return sum(
-    _SUIT_SCALE * (_MONOSPACED_CHARACTER_WIDTH + 2 * _SUIT_MARGIN)
-    if isinstance(piece, Emphasized) and piece.emphasis in suits
+    _SUIT_WIDTH
+    if isinstance(piece, Emphasized) and piece.emphasis in _SUIT_CLASSES
     else _MONOSPACED_CHARACTER_WIDTH * len(_text_of(piece))
     for piece in _cell_pieces(value)
   )
@@ -767,18 +836,25 @@ def _row_html(
   row: TableRow,
   table: Table,
   part_widths: Sequence[Sequence[float]],
+  *,
+  thin_line: str,
 ) -> str:
   """One row of `table` as markup.
 
   `part_widths` gives, for each column, the width of each part of its
-  `AlignedParts`, or nothing for a column holding none.
+  `AlignedParts`, or nothing for a column holding none. `thin_line` draws a line
+  along the row, as `border-top: 1px solid gray` would, or none if ''.
   """
+  padding = _RULED_CELL_PADDING if table.is_ruled else _CELL_PADDING
   font = _MONOSPACED_FONT if table.is_monospaced else _FONT
+  style = f'{padding}; {_CELL_STYLE}; {font}'
+  if thin_line:
+    style += f'; {thin_line}'
   if isinstance(row, FullWidthRow):
     # An empty row still holds a line's height, so that it reads as a gap.
     text = _html_of(row.content) or '&nbsp;'
     return (
-      f'<tr><td colspan="{len(table.alignments)}" style="{_CELL_STYLE}; {font}">'
+      f'<tr><td colspan="{len(table.alignments)}" style="{style}">'
       f'{text}</td></tr>'
     )
 
@@ -789,7 +865,7 @@ def _row_html(
     else ''
   )
   cells = ''.join(
-    f'<td style="{_CELL_STYLE}; {font}{gap}; text-align: {alignment}">'
+    f'<td style="{style}{gap}; text-align: {alignment}">'
     f'{_cell_html(cell, widths)}</td>'
     for cell, alignment, widths in zip(
       _cells_of(row, len(table.alignments)),
@@ -811,9 +887,10 @@ def _cell_html(cell: Cell, part_widths: Sequence[float]) -> str:
   if isinstance(cell, AlignedParts):
     # Aligned by their baselines, since a suit symbol can come from another font
     # with a taller line, and aligning by the tops would then set the contract's
-    # parts at different heights.
+    # parts at different heights. Each part is given a width rather than a
+    # minimum width, which Windows Live Mail likely ignores.
     return ''.join(
-      f'<span style="{_ON_BASELINE_STYLE}; min-width: {_in_em(width)}; '
+      f'<span style="{_ON_BASELINE_STYLE}; width: {_in_em(width)}; '
       f'{_PART_GAP}">{_line_html(_cell_pieces(part))}</span>'
       for part, width in zip(cell.parts, part_widths, strict=True)
     )

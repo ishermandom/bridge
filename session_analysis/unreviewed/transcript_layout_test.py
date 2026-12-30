@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Tests for laying a transcript's blocks out as a web page."""
 
+import re
+
 import pytest
 
 from session_analysis.unreviewed.transcript_layout import (
@@ -57,11 +59,11 @@ def test_the_page_holds_each_aligned_part_to_its_widest_in_the_column() -> None:
   page = as_web_page('Title', [[table]])
 
   # Three characters at 0.602 em each, for `+10`, rounded up.
-  assert 'min-width: 1.81em; padding-right: 0.6em">+4</span>' in page
-  assert 'min-width: 1.81em; padding-right: 0.6em">+10</span>' in page
+  assert '; width: 1.81em; margin-right: 0.5em">+4</span>' in page
+  assert '; width: 1.81em; margin-right: 0.5em">+10</span>' in page
 
 
-def test_the_page_parts_a_cell_s_aligned_parts_by_padding_alone() -> None:
+def test_the_page_parts_a_cell_s_aligned_parts_by_margins_alone() -> None:
   table = Table(
     alignments=(Alignment.LEFT,),
     rows=((AlignedParts(('3N', 'E', '+4')),),),
@@ -70,11 +72,11 @@ def test_the_page_parts_a_cell_s_aligned_parts_by_padding_alone() -> None:
 
   page = as_web_page('Title', [[table]])
 
-  assert 'padding-right: 0.6em">3N</span><span' in page
-  assert 'padding-right: 0.6em">E</span><span' in page
+  assert 'margin-right: 0.5em">3N</span><span' in page
+  assert 'margin-right: 0.5em">E</span><span' in page
 
 
-def test_an_enlarged_suit_symbol_counts_at_the_size_it_is_drawn() -> None:
+def test_a_suit_symbol_is_given_more_width_than_a_letter() -> None:
   table = Table(
     alignments=(Alignment.LEFT,),
     rows=(
@@ -86,9 +88,55 @@ def test_an_enlarged_suit_symbol_counts_at_the_size_it_is_drawn() -> None:
 
   page = as_web_page('Title', [[table]])
 
-  # The `N` is held to the spade's width: 0.602 em and two margins of 0.06,
-  # enlarged by 1.4.
-  assert 'min-width: 1.02em; padding-right: 0.6em">N</span>' in page
+  # The `N`, 0.602 em wide, is held to the spade's width.
+  assert '; width: 1.05em; margin-right: 0.5em">N</span>' in page
+
+
+def test_a_suit_symbol_s_size_for_gmail_is_hidden_from_live_mail() -> None:
+  suit = Emphasized('\N{BLACK HEART SUIT}', Emphasis.HEART)
+
+  page = as_web_page('Title', [[Paragraph(((suit,),))]])
+
+  [style] = re.findall('<span class="suit" style="([^"]*)">', page)
+  # Windows Live Mail skips a style using `max()`. A plain `0.75em` would shrink
+  # the suit there too, where only Gmail draws it too large.
+  assert re.findall('font-size: ([^;]*)', style) == ['max(0.75em, 1px)']
+
+
+def test_a_diamond_is_set_larger_than_the_other_suits() -> None:
+  heart = Emphasized('\N{BLACK HEART SUIT}', Emphasis.HEART)
+  diamond = Emphasized('\N{BLACK DIAMOND SUIT}', Emphasis.DIAMOND)
+
+  page = as_web_page('Title', [[Paragraph(((heart, diamond),))]])
+
+  # In Gmail, by the symbol's own style.
+  assert re.findall(r'font-size: max\((.*?)em', page) == ['0.75', '0.84']
+  # On the page, by its style sheet.
+  assert re.findall(r'\.(\w+) { font-size: (.*?)em', page) == [
+    ('suit', '1.2'),
+    ('diamond', '1.35'),
+  ]
+
+
+def test_a_ruled_table_sets_its_first_and_last_rows_apart() -> None:
+  table = Table(
+    alignments=(Alignment.LEFT,),
+    rows=(('Score',), ('4.50',), ('5.00',), ('AVERAGE 4.75',)),
+    is_ruled=True,
+  )
+
+  page = as_web_page('Title', [[table]])
+
+  names, first, second, average = re.findall('<tr>.*</tr>', page)
+  assert 'border-bottom: 1px solid' in names
+  assert 'border' not in first + second
+  assert 'border-top: 1px solid' in average
+
+
+def test_a_table_draws_no_lines_unless_ruled() -> None:
+  table = Table(alignments=(Alignment.LEFT,), rows=(('4.50',), ('5.00',)))
+
+  assert 'px solid' not in as_web_page('Title', [[table]])
 
 
 def test_aligned_parts_need_a_monospaced_table() -> None:
